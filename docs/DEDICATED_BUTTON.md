@@ -6,7 +6,7 @@ Use the Asha 210's dedicated Facebook/social hardware key as the primary AshaAI 
 
 ## Known device variants
 
-The Asha 210 was sold in regional variants with either a Facebook shortcut key or a WhatsApp shortcut key. Confirm the physical legend on the user's actual handset. Do not assume the key is identical across variants.
+The Asha 210 was sold in regional variants with either a Facebook shortcut key or a WhatsApp shortcut key. The user's handset has been physically confirmed to have the **Facebook-labeled key**. Treat this as the Facebook-key variant for testing; do not assume the WhatsApp-key behavior or firmware mapping applies.
 
 ## Important platform boundary
 
