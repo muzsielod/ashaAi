@@ -34,7 +34,7 @@ public final class HardwareTestMidlet extends MIDlet implements CommandListener 
     private boolean recordingNow;
     private boolean busy;
 
-    private final Command recordCommand = new Command("Record 5 sec", Command.SCREEN, 1);
+    private final Command recordCommand = new Command("Start recording", Command.SCREEN, 1);
     private final Command stopCommand = new Command("Stop recording", Command.SCREEN, 1);
     private final Command playCommand = new Command("Play recording", Command.SCREEN, 2);
     private final Command audioInfoCommand = new Command("Audio capabilities", Command.SCREEN, 3);
