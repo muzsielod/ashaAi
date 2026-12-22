@@ -1,0 +1,8 @@
+Manifest-Version: 1.0
+MIDlet-Name: AshaAI Hardware Test
+MIDlet-Version: 0.1.0
+MIDlet-Vendor: AshaAI
+MIDlet-1: AshaAI Hardware Test,,hu.ashaai.test.HardwareTestMidlet
+MicroEdition-Configuration: CLDC-1.1
+MicroEdition-Profile: MIDP-2.1
+MIDlet-Permissions: javax.microedition.io.Connector.https, javax.microedition.media.control.RecordControl
