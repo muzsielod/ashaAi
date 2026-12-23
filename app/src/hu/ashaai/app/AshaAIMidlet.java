@@ -290,12 +290,12 @@ public final class AshaAIMidlet extends MIDlet
 
     private void showInfoAlert() {
         infoAlert = new Alert("AshaAI Mini 0.6.2",
-            "Press the centre navigation key once to start speaking; press " +
-            "it again to send your question. Gemini answers are spoken aloud; " +
-            "text is not shown. AshaAI remembers the last four exchanges while " +
-            "open. The context is cleared when the app exits. Choose Start new " +
-            "conversation to clear it sooner. The Gemini key is saved locally " +
-            "but is not encrypted. Offline prepared answers remain available.",
+            "Centre key: press once to start speaking and again to send. " +
+            "Left softkey opens Settings; right softkey exits. Gemini answers " +
+            "are spoken aloud and not displayed as text. AshaAI remembers the " +
+            "last four exchanges while open. Context is cleared when the app " +
+            "exits. Choose Start new conversation to clear it sooner. The " +
+            "Gemini key is saved locally but is not encrypted.",
             null, AlertType.INFO);
         infoAlert.addCommand(dismissCommand);
         infoAlert.setCommandListener(this);
@@ -333,7 +333,12 @@ public final class AshaAIMidlet extends MIDlet
         private boolean conversationKeyActive;
 
         void setState(String nextState, String nextDetail) {
-            state = nextState == null ? "READY" : nextState;
+            String normalizedState = nextState == null ? "READY" : nextState;
+            if ("ERROR".equals(normalizedState) ||
+                    ("READY".equals(normalizedState) && !"READY".equals(state))) {
+                conversationKeyActive = false;
+            }
+            state = normalizedState;
             detail = nextDetail == null ? "" : nextDetail;
             repaint();
         }
@@ -341,12 +346,12 @@ public final class AshaAIMidlet extends MIDlet
         protected void keyPressed(int keyCode) {
             if (getGameAction(keyCode) != FIRE) return;
 
-            if (!conversationKeyActive) {
-                conversationKeyActive = true;
-                if (engine != null) engine.startRecording();
-            } else {
+            if (conversationKeyActive) {
                 conversationKeyActive = false;
                 if (engine != null) engine.stopAndAsk();
+            } else if ("READY".equals(state) || "ERROR".equals(state)) {
+                conversationKeyActive = true;
+                if (engine != null) engine.startRecording();
             }
         }
 
