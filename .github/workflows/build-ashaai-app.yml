@@ -30,7 +30,7 @@ jobs:
       - name: Publish AshaAI JAR and JAD
         uses: actions/upload-artifact@v4
         with:
-          name: AshaAI-App-v0.5.1
+          name: AshaAI-App-v0.6.0
           path: |
             app/dist/AshaAI.jar
             app/dist/AshaAI.jad
