@@ -5,10 +5,12 @@ This is a personal real-device test build for the Nokia Asha 210. It calls Gemin
 ## Main screen and controls
 
 - The main screen has a large central ASK button.
-- Hold the phone's center/select key to record your question.
-- Release the center/select key to send the recording to Gemini.
-- Recording automatically stops after five seconds, even if the key remains held.
-- The center key is handled using the MIDP Canvas FIRE game action, with the numeric 5 key as a fallback. The exact center-key mapping must be confirmed on the physical Asha 210.
+- **Left softkey (Options):** opens the Options menu.
+- **Center/select key:** hold to record a question; release to send it to Gemini.
+- **Right softkey (Exit):** closes AshaAI.
+- The Canvas has no MIDP Commands installed. This is deliberate: on Series 40, a Canvas without Commands can receive the left/right softkey key events instead of having the framework map softkeys to application Commands.
+- The softkey events are handled using Series 40 key codes -6 (left) and -7 (right). The center key is handled using the MIDP FIRE game action, with numeric 5 as a fallback.
+- Recording automatically stops after five seconds, even if the center key remains held.
 - The Options menu contains Set Gemini API key, Test Gemini, and Say hello.
 - Errors open a persistent alert. HTTP failures include Google's JSON error message when the handset's Java ME HTTP implementation makes the response body available.
 
@@ -37,10 +39,10 @@ This direct-to-Gemini route is for personal proof-of-life testing only. Although
 
 1. Create a Gemini API key in Google AI Studio.
 2. Install and launch AshaAI.
-3. Open Options and choose Set Gemini API key. Enter the key in the password field.
+3. Press the **left softkey (Options)** and choose Set Gemini API key. Enter the key in the password field.
 4. To paste instead, choose Paste key, then use the handset's own Paste command in the text editor. Choose Use key when finished. Hide key switches masking back on.
 5. Choose Test Gemini from Options. A successful result should show Gemini HTTPS and API key OK.
-6. Return to the main screen. Hold the center/select key while speaking, then release it to submit your question.
+6. Return to the main screen. Hold the **center/select key** while speaking, then release it to submit your question. The left softkey opens Options; it does not start recording.
 
 Do not paste the key into chat, GitHub source, or any public issue.
 
