@@ -1,14 +1,16 @@
-# AshaAI 0.6.3 — centre-key push-to-talk toggle
+# AshaAI 0.6.4 — Nokia key handling and fuller answers
 
 ## Main controls
 
-- **Centre navigation key:** press once to start recording; press it again to stop and send the question to Gemini. You no longer need to hold SPACE.
+- **Centre navigation Select key:** press once to start recording; press it again to stop and send the question to Gemini.
 - **Left softkey — Settings:** opens the AshaAI settings and tools list.
 - **Right softkey — Exit:** closes AshaAI.
+- **SPACE is not a voice trigger.** AshaAI no longer uses the generic MIDP FIRE mapping.
+- The main screen uses a full-screen canvas, reads the Nokia Series 40 raw key codes for Select / left softkey / right softkey, and draws the Settings and Exit labels at the corresponding screen edges.
 - Key-repeat events are ignored, so holding the centre key does not accidentally toggle recording twice.
 - Recording still has a five-second safety limit; it automatically sends when that limit is reached.
 
-The centre key is detected using the MIDP FIRE game action instead of a hard-coded numeric key code. This is the portable Java ME mapping for the centre Select/navigation key. Actual key delivery still needs verification on the Nokia Asha 210 firmware.
+The target handset is Nokia Series 40. The app uses the Nokia UI key-code values documented for Select (-5), left softkey (-6), and right softkey (-7), rather than the generic FIRE mapping that can overlap with SPACE on QWERTY phones. The exact event delivery still needs physical verification on the handset.
 
 ## Conversation continuity
 
@@ -21,6 +23,10 @@ Conversation history is kept in RAM only. It is not written to RecordStore, file
 ## Online questions
 
 Settings → Online: ask by text remains available for typed questions. Gemini generates new answers; responses are spoken aloud and not displayed as text.
+
+## Longer child-friendly answers
+
+Gemini is prompted to give around four to six short Hungarian sentences (roughly 40–70 words), usually including a simple explanation and an example or interesting detail. It should answer ordinary curiosity questions directly rather than automatically telling the child to ask a parent. It still recommends a trusted adult for danger, health symptoms, personal information, adult-only decisions, or activities that need adult help. Spoken and typed questions use the same style.
 
 ## Speech output
 
