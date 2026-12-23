@@ -1,15 +1,54 @@
 # name|spoken Hungarian response
-greeting|Szia! Én vagyok AshaAI. Kérdezz bátran!
-sun|A Nap egy csillag. Fényt és meleget ad a Földnek.
-moon|A Hold a Föld körül kering. Éjszaka gyakran látjuk az égen.
+greeting|Szia! Én vagyok AshaAI. Kérdezz bátran, szívesen beszélgetek veled!
+sun|A Nap egy csillag. Fénnyel és meleggel látja el a Földet. Nélküle nem lenne élet.
+moon|A Hold a Föld körül kering. Saját fénye nincs, a Nap fényét veri vissza.
 spider|A póknak nyolc lába van. Nem rovar, hanem pókszabású.
-dog|A kutya emlős állat, és nagyon jó a szaglása.
-sky|Az ég azért kék, mert a levegő a kék fényt jobban szétszórja.
-joke|Miért ment a számítógép orvoshoz? Mert elkapott egy vírust!
-riddle|Mi az: reggel négy lábon jár, délben kettőn, este háromon? Az ember.
+dog|A kutya emlős állat. Nagyon jó a szaglása, és sokféle hanggal tud jelezni.
+sky|Az ég azért látszik kéknek, mert a levegő a napfény kék részét jobban szétszórja.
+joke|Miért ment a számítógép orvoshoz? Mert elkapott egy vírust! Hahaha!
+riddle|Mi az: reggel négy lábon jár, délben kettőn, este háromon? Az ember!
 math|Három meg kettő az öt. Ügyes vagy!
-fallback|Ezt még nem tudom, de tanulok. Kérdezz a Napról, a Holdról vagy az állatokról!
-thanks|Nagyon szívesen! Jó kérdés volt.
-goodbye|Szia! Vigyázz magadra, és kérdezz máskor is!
-dolphin|A delfin emlős állat, levegőt lélegzik, és nagyon ügyesen úszik.
-earth|A Föld egy bolygó. A Nap körül kering.
+fallback|Ezt a kérdést még nem tanultam meg. Próbálj kérdezni állatokról, az időjárásról, a testről vagy az űrről!
+thanks|Nagyon szívesen! Jó kérdés volt!
+goodbye|Szia! Vigyázz magadra, és gyere beszélgetni máskor is!
+dolphin|A delfin emlős állat, nem hal. Tüdővel lélegzik, ezért időnként fel kell jönnie a víz felszínére.
+earth|A Föld az otthonunk. Egy bolygó, amely a Nap körül kering.
+stranger|Ha egy idegen el akar vinni valahová, vagy titkot kér tőled, ne menj vele. Menj egy megbízható felnőtthöz, például a szülődhöz vagy a tanárodhoz!
+traffic|Az úton mindig állj meg a járda szélén. Nézz körül, várd meg a zöld jelzést, és csak akkor menj át, ha biztonságos. Kérj segítséget egy felnőttől!
+fire|A gyufával és a tűzzel nem szabad játszani. Ha tüzet látsz vagy füstöt érzel, szólj azonnal egy felnőttnek, menj biztonságos helyre, és ne bújj el!
+handwash|Kézmosáskor használj szappant és tiszta vizet. Dörzsöld meg a tenyeredet, a kézfejedet és az ujjaid között is, majd öblítsd le és töröld szárazra!
+teethcare|Naponta kétszer moss fogat fluoridos fogkrémmel. Reggel és este is szánj rá körülbelül két percet!
+sad|Ha szomorú vagy, beszélj valakivel, akiben megbízol. Jó érzés lehet elmondani, mi bánt. Nem baj, ha néha sírsz.
+angry|Ha mérges vagy, állj meg egy pillanatra. Vegyél lassan három nagy levegőt, és mondd el nyugodtan, mi történt.
+space|Az űr hatalmas hely a bolygók, csillagok és galaxisok között. Az űrhajósok különleges űrhajóval utaznak oda.
+rainbow|A szivárvány akkor jelenik meg, amikor a napfény esőcseppeken halad át. A fehér fény sok színre bomlik.
+rain|Az eső akkor hullik, amikor a felhőkben összegyűlt apró vízcseppek elég nagyok lesznek és lehullanak.
+snow|A hó apró jégkristályokból áll. Hideg időben a felhőkben alakul ki, és hópelyhek formájában hullik le.
+storm|A villámlás hatalmas elektromos kisülés a felhők vagy a felhő és a föld között. Viharban menj be egy épületbe, és maradj távol a fáktól!
+wind|A szél mozgó levegő. A levegő akkor indul el, amikor a környezet különböző részein eltérő a légnyomás.
+cloud|A felhők apró vízcseppekből vagy jégkristályokból állnak. A víz elpárolog, felszáll, lehűl, és apró cseppekké alakul.
+volcano|A vulkán olyan hely a Föld felszínén, ahol forró kőzetolvadék, gáz és hamu törhet fel a mélyből.
+dinosaur|A dinoszauruszok nagyon régen éltek a Földön. Sokféle méretűek voltak, és a legtöbbjük több mint hatvanmillió éve kihalt.
+plant|A növényeknek vízre, levegőre és fényre van szükségük. A napfény segítségével készítenek maguknak táplálékot.
+water|A víz nélkülözhetetlen az élethez. Igyál rendszeresen vizet, különösen játék és mozgás után!
+cat|A macskák emlősök. Jó a hallásuk, ügyesen egyensúlyoznak, és sokszor dorombolnak, amikor jól érzik magukat.
+elephant|Az elefánt a legnagyobb szárazföldi emlős. Hosszú ormányával lélegzik, szagol, iszik és tárgyakat fog meg.
+lion|Az oroszlán nagymacska. A természetben főleg Afrikában él, és a hímeknek gyakran nagy sörényük van.
+penguin|A pingvin madár, de nem tud repülni. A szárnyait úszásra használja, és sok pingvin a hideg déli tájakon él.
+shark|A cápa hal, kopoltyúval lélegzik. Sokféle cápa létezik, és nem mindegyik veszélyes az emberre.
+bee|A méhek virágról virágra repülnek, nektárt és virágport gyűjtenek. Segítenek a növények beporzásában.
+butterfly|A pillangó hernyóként kezdi az életét, aztán bábbá alakul, végül gyönyörű szárnyú lepkeként bújik elő.
+ant|A hangyák apró rovarok. Csoportokban, hangyabolyban élnek, és együtt dolgoznak.
+horse|A ló növényevő emlős. Erős lábával gyorsan tud futni, és a csikó a ló kicsinye.
+cow|A tehén emlős állat. A borjú az ő kicsinye, és a tejéből sok finom étel készül.
+bird|A madaraknak tolluk, csőrük és két szárnyuk van. Sok madár repül, de például a pingvin nem.
+fish|A halak vízben élnek, és kopoltyúval lélegeznek. Az uszonyaikkal úsznak.
+heart|A szíved egy erős izom. Egész nap pumpálja a vért a testedben, akkor is, amikor alszol.
+brain|Az agyad irányítja a testedet. Segít gondolkodni, emlékezni, mozogni és érezni.
+bones|A csontok tartják a testedet és védik a fontos szerveidet. A csontvázad sok csontból áll.
+sleep|Az alvás segít a testednek pihenni és növekedni. Az agyad alvás közben is dolgozik, és rendezi az emlékeket.
+body|A tested sok részből áll. A szíved pumpálja a vért, a tüdőd segít lélegezni, az agyad pedig irányítja a testedet.
+food|A gyümölcsök és zöldségek sok vitamint és rostot tartalmaznak. Egyél többféle színű ételt, hogy sokféle tápanyaghoz juss!
+bread|A kenyér lisztből, vízből és általában élesztőből készül. Az élesztő segít, hogy a tészta megkeljen.
+milk|A tej sok kalciumot és fehérjét tartalmaz. A kalcium segít, hogy a csontjaid és a fogaid erősek legyenek.
+school|Az iskolában új dolgokat tanulhatsz, olvashatsz, számolhatsz és barátokat szerezhetsz. Kérdezni mindig szabad!

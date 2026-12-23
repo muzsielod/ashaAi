@@ -4,74 +4,88 @@ import java.io.InputStream;
 import javax.microedition.media.Manager;
 import javax.microedition.media.Player;
 
-/**
- * Tiny offline Hungarian intent matcher with bundled spoken responses.
- * This deliberately uses a small, transparent knowledge set rather than
- * pretending to be a large language model.
- */
+/** Offline Hungarian companion with short, child-friendly spoken answers. */
 public final class OfflineBrain {
     private final AppStatusListener listener;
     private volatile boolean busy;
     private volatile boolean stopRequested;
     private Player player;
 
-    public OfflineBrain(AppStatusListener statusListener) {
-        listener = statusListener;
-    }
-
-    public void answer(String question) {
-        play(chooseAnswer(question));
-    }
-
-    public void playGreeting() {
-        play("greeting");
-    }
-
-    public void playJoke() {
-        play("joke");
-    }
-
-    public void playRiddle() {
-        play("riddle");
-    }
+    public OfflineBrain(AppStatusListener statusListener) { listener = statusListener; }
+    public void answer(String question) { play(chooseAnswer(question)); }
+    public void playGreeting() { play("greeting"); }
+    public void playJoke() { play("joke"); }
+    public void playRiddle() { play("riddle"); }
 
     private String chooseAnswer(String question) {
         String text = normalize(question);
         if (text.length() == 0) return "fallback";
+        if (has(text,"szia") || has(text,"hello") || has(text,"ki vagy") || has(text,"mi vagy")) return "greeting";
+        if (has(text,"koszon") || has(text,"koszi")) return "thanks";
+        if (has(text,"viszlat") || has(text,"vege")) return "goodbye";
+        if (has(text,"vicc") || has(text,"nevet")) return "joke";
+        if (has(text,"talalos") || has(text,"rejtv")) return "riddle";
 
-        if (contains(text, "szia") || contains(text, "hello") ||
-                contains(text, "ki vagy") || contains(text, "mi vagy")) {
-            return "greeting";
-        }
-        if (contains(text, "nap") || contains(text, "csillag")) return "sun";
-        if (contains(text, "hold")) return "moon";
-        if (contains(text, "pok")) return "spider";
-        if (contains(text, "kutya")) return "dog";
-        if (contains(text, "delfin")) return "dolphin";
-        if (contains(text, "kek") || contains(text, "egbolt") ||
-                contains(text, "eg szine")) return "sky";
-        if (contains(text, "fold") || contains(text, "bolygo")) return "earth";
-        if (contains(text, "vicc") || contains(text, "nevet")) return "joke";
-        if (contains(text, "talalos") || contains(text, "rejtv")) return "riddle";
-        if (contains(text, "mennyi") || contains(text, "szamolj") ||
-                contains(text, "3+2") || contains(text, "harom meg ketto")) {
-            return "math";
-        }
-        if (contains(text, "koszon") || contains(text, "koszi")) return "thanks";
-        if (contains(text, "viszlat") || contains(text, "vege")) return "goodbye";
+        if (has(text,"idegen") || has(text,"ismeretlen") || has(text,"elvesztem") || has(text,"elvesz")) return "stranger";
+        if (has(text,"kozleked") || has(text,"zebra") || has(text,"lampanal")) return "traffic";
+        if (has(text,"tuz") || has(text,"lang") || has(text,"gyufa")) return "fire";
+        if (has(text,"kezet mos") || has(text,"kezmos")) return "handwash";
+        if (has(text,"fogat mos") || has(text,"fogmos")) return "teethcare";
+        if (has(text,"szomoru") || has(text,"szomor")) return "sad";
+        if (has(text,"merge") || has(text,"ideges")) return "angry";
+        if (has(text,"mennyi") || has(text,"szamolj") || has(text,"3+2") || has(text,"harom meg ketto")) return "math";
+
+        if (has(text,"nap") || has(text,"csillag")) return "sun";
+        if (has(text,"hold")) return "moon";
+        if (has(text,"bolygo") || has(text,"fold")) return "earth";
+        if (has(text,"urhajo") || has(text,"urben") || has(text,"urkutat")) return "space";
+        if (has(text,"egbolt") || has(text,"eg szine") || has(text,"kek az eg")) return "sky";
+        if (has(text,"szivarvany")) return "rainbow";
+        if (has(text,"eso")) return "rain";
+        if (has(text,"havaz") || has(text,"hopehely")) return "snow";
+        if (has(text,"menydorg") || has(text,"villam") || has(text,"vihar")) return "storm";
+        if (has(text,"szel")) return "wind";
+        if (has(text,"felho") || has(text,"vizkorforg")) return "cloud";
+        if (has(text,"vulkan")) return "volcano";
+        if (has(text,"dinoszaur")) return "dinosaur";
+        if (has(text,"noveny") || has(text,"virag") || has(text,"fa")) return "plant";
+        if (has(text,"viz") || has(text,"szomjas")) return "water";
+
+        if (has(text,"pok")) return "spider";
+        if (has(text,"kutya")) return "dog";
+        if (has(text,"macska") || has(text,"cica")) return "cat";
+        if (has(text,"delfin")) return "dolphin";
+        if (has(text,"elefant")) return "elephant";
+        if (has(text,"oroszlan")) return "lion";
+        if (has(text,"pingvin")) return "penguin";
+        if (has(text,"capa")) return "shark";
+        if (has(text,"mehecske") || has(text,"meh")) return "bee";
+        if (has(text,"pillango")) return "butterfly";
+        if (has(text,"hangya")) return "ant";
+        if (has(text,"lovak") || has(text,"lo")) return "horse";
+        if (has(text,"tehen")) return "cow";
+        if (has(text,"madar") || has(text,"repul")) return "bird";
+        if (has(text,"hal")) return "fish";
+
+        if (has(text,"sziv")) return "heart";
+        if (has(text,"agy")) return "brain";
+        if (has(text,"csont")) return "bones";
+        if (has(text,"alvas") || has(text,"alszom")) return "sleep";
+        if (has(text,"emberi test") || has(text,"testunk")) return "body";
+        if (has(text,"zoldseg") || has(text,"gyumolcs")) return "food";
+        if (has(text,"kenyer")) return "bread";
+        if (has(text,"tej")) return "milk";
+        if (has(text,"iskola") || has(text,"tanulas")) return "school";
         return "fallback";
     }
 
-    private boolean contains(String text, String stem) {
-        return text.indexOf(stem) >= 0;
-    }
+    private boolean has(String text, String stem) { return text.indexOf(stem) >= 0; }
 
     private String normalize(String value) {
         if (value == null) return "";
         String lower = value.toLowerCase();
         StringBuffer result = new StringBuffer(lower.length());
-        int i;
-        for (i = 0; i < lower.length(); i++) {
+        for (int i = 0; i < lower.length(); i++) {
             char ch = lower.charAt(i);
             if (ch == 'á') ch = 'a';
             else if (ch == 'é') ch = 'e';
@@ -93,25 +107,16 @@ public final class OfflineBrain {
                 InputStream stream = null;
                 Player active = null;
                 try {
-                    String resource = "/audio/hu/" + clip + ".mp3";
-                    stream = getClass().getResourceAsStream(resource);
-                    if (stream == null) {
-                        throw new Exception("Missing offline voice clip: " + clip);
-                    }
-
+                    stream = getClass().getResourceAsStream("/audio/hu/" + clip + ".mp3");
+                    if (stream == null) throw new Exception("Missing offline voice clip: " + clip);
                     active = Manager.createPlayer(stream, "audio/mpeg");
-                    if (active == null) {
-                        throw new Exception("This phone cannot play the bundled MP3 voice");
-                    }
-                    synchronized (OfflineBrain.this) {
-                        player = active;
-                    }
+                    if (active == null) throw new Exception("This phone cannot play the bundled MP3 voice");
+                    synchronized (OfflineBrain.this) { player = active; }
                     active.realize();
                     active.start();
                     status("SPEAKING", "Speaking offline answer");
                     int waited = 0;
-                    while (!stopRequested && active.getState() == Player.STARTED &&
-                            waited < 20000) {
+                    while (!stopRequested && active.getState() == Player.STARTED && waited < 30000) {
                         Thread.sleep(200);
                         waited += 200;
                     }
@@ -122,9 +127,7 @@ public final class OfflineBrain {
                 } catch (Throwable error) {
                     if (!stopRequested) {
                         String message = error.getMessage();
-                        if (message == null || message.length() == 0) {
-                            message = error.getClass().getName();
-                        }
+                        if (message == null || message.length() == 0) message = error.getClass().getName();
                         status("ERROR", message);
                     }
                 } finally {
@@ -132,12 +135,8 @@ public final class OfflineBrain {
                         if (player == active) player = null;
                         busy = false;
                     }
-                    if (active != null) {
-                        try { active.close(); } catch (Throwable ignored) { }
-                    }
-                    if (stream != null) {
-                        try { stream.close(); } catch (Throwable ignored) { }
-                    }
+                    if (active != null) try { active.close(); } catch (Throwable ignored) { }
+                    if (stream != null) try { stream.close(); } catch (Throwable ignored) { }
                 }
             }
         }).start();
