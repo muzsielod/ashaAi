@@ -63,3 +63,32 @@ The initial playback failure was resolved on the subsequent test, but the exact 
 2. Diagnose HTTPS without downgrading audio requests to plaintext HTTP on public networks. Test an additional TLS endpoint and capture the complete exception/stage.
 3. Treat Facebook and camera shortcut keys as firmware-reserved for now. Investigate supported system shortcut settings instead of attempting global interception from a MIDlet.
 4. Keep the diagnostics readable on the Asha's small screen using measured text wrapping and scroll controls.
+
+
+## Follow-up physical handset results (2026-12-23)
+
+The user reports the following results from the updated diagnostic MIDlet:
+
+| Test | Result | Interpretation |
+|---|---|---|
+| Microphone capture | Passed | Capture locator/recording works on this handset. |
+| Local playback | Passed | Captured audio plays through the handset. |
+| HTTP GET | HTTP 200 | Basic internet connectivity and Java ME HTTP operation work. |
+| HTTPS GET | Fails at `HttpConnection.getResponseCode()` with the complete error `java.io.IOException: 60 - Error in HTTP operation` | No HTTP response status was received. This is a generic Java ME / Nokia Series 40 networking IOException, not an HTTP status code. It does not by itself identify TLS, certificate validation, cipher negotiation or port-443 routing as the cause. |
+| Facebook shortcut key in foreground | No key event | Not exposed as an ordinary MIDlet key event in this test. |
+| Camera shortcut key in foreground | No key event | Not exposed as an ordinary MIDlet key event in this test. |
+
+A historical report documents the same `java.io.IOException: 60 - Error in HTTP Operation` on a Nokia Series 40 handset, with the accepted diagnosis pointing to a separate Java application access-point configuration / carrier path. This reinforces that error 60 is not a precise TLS diagnosis. In this handset's case, successful HTTP to the same test host makes HTTPS setup (TLS handshake, certificate trust, SNI/cipher compatibility, or port-443 path) a leading suspect, but not a proven single cause.
+
+The MIDP `HttpsConnection` specification explains that secure-link establishment and certificate-related failures can be raised while moving the connection into the connected state, including calls that trigger response processing. Consequently, an exception at `getResponseCode()` can occur before any HTTP response headers or status code arrive.
+
+### Next diagnostic step
+
+Open the exact URL `https://example.com/` in the phone's built-in browser while connected to the same Wi-Fi network. If the browser also fails, inspect handset date/time, trust store, firmware HTTPS support and Wi-Fi/network path. If the browser succeeds while the MIDlet fails, focus on the Java ME networking access point and the MIDlet HTTPS/TLS implementation. Do not send microphone audio over plain HTTP as a workaround.
+
+### Current implementation priorities
+
+1. Preserve the working capture and playback path; collect exact recorded MIME and byte count in the next diagnostic result.
+2. Diagnose HTTPS without downgrading audio requests to plaintext HTTP on public networks. Test an additional TLS endpoint and capture full exception/stage before selecting a secure deployment approach.
+3. Treat Facebook and camera shortcut keys as firmware-reserved for now. Investigate supported system shortcut settings instead of attempting global interception from a MIDlet.
+4. Keep diagnostics readable on the Asha's small screen using measured text wrapping and scroll controls.
