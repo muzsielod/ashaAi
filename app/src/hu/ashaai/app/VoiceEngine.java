@@ -282,14 +282,13 @@ public final class VoiceEngine {
     }
 
     private void deliverAnswer(String answer) {
-        String result = answer;
         try {
             speakAnswer(answer);
+            status("READY", "Answer spoken. Hold SPACE to ask again.");
         } catch (Throwable speechError) {
-            result = answer + "\n\nSpeech unavailable: " +
-                shorten(errorName(speechError), 180);
+            status("ERROR", "Could not speak the answer: " +
+                shorten(errorName(speechError), 180));
         }
-        status("ANSWER", result);
     }
 
     /**
@@ -519,7 +518,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.5.1 Nokia-Asha-210");
+                "AshaAI-JavaME/0.6.1 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();
