@@ -1,42 +1,47 @@
-# AshaAI 0.5.1 — Gemini voice input + offline fallback
+# AshaAI 0.6.0 — Gemini Q&A with experimental Hungarian speech
 
-This build restores the direct Java ME → Gemini HTTPS path while retaining the offline Hungarian answer pack.
+This build keeps Gemini as the question-answer model and adds two usability changes: the API key is remembered locally on the handset, and generated answers are automatically spoken aloud.
 
-## Online voice question
+## Online questions
 
-1. Open Options → Set Gemini API key and paste the key from Google AI Studio.
-2. Return to the main screen.
-3. Hold the SPACE key while asking a short question in Hungarian.
-4. Release SPACE to stop recording and send the audio to Gemini.
-5. The generated Hungarian answer is displayed in a scrollable answer field.
+- Hold SPACE while speaking Hungarian, then release to send the recording to Gemini.
+- Or choose Options → Online: ask by text for an open-ended typed question.
+- Gemini generates the answer; it is not selected from the offline FAQ.
+- The answer is shown on screen and then spoken through the phone speaker.
 
-If the phone's capture API exposes WAV/PCM, the diagnostics menu will show it so we can test a Gemini-compatible capture format. Use Options → Check microphone formats to inspect the handset's supported capture MIME types. The app also includes Options → Online: ask by text as an open-ended fallback if microphone audio cannot be submitted. This still generates new Gemini answers; it is not restricted to the offline FAQ.\n\nThe app records for at most 5 seconds and limits the recording buffer to 180 KiB. Audio is held in memory and sent directly to Google's Gemini API over HTTPS; the app does not save the recording as a local file. The API key is held in memory only and is cleared when the MIDlet exits.
+## Speech output
 
-The request uses gemini-3.1-flash-lite, with gemini-3.5-flash-lite as a fallback for retryable server or capacity errors. The model generates the answer; it is not selected from the prepared FAQ list. The free Gemini API tier is subject to Google's quotas, availability, supported regions, and data-use terms.
+The app requests Hungarian MP3 speech from Google's unofficial Translate text-to-speech endpoint and plays the MP3 directly from memory. It does not write speech recordings or generated audio files to the phone.
 
-## Important speech-output limitation
+This is an experimental, unofficial endpoint, not a supported Google TTS API. It may change, reject requests, or impose limits without notice. If speech generation or playback fails, the Gemini text answer is still displayed. This voice is not Gemini TTS and may sound different from the Gemini assistant voice.
 
-This build receives Gemini's generated answer as text. It does not send that answer to Gemini TTS: Google's current Gemini TTS pricing lists no free usage allowance. We are not enabling a potentially billable TTS request by default. Offline prepared answers can still be spoken using the bundled Piper Anna clips.
+Google's official Gemini TTS currently has no free usage allowance. Google Cloud Standard and WaveNet TTS have a published monthly free character allowance, but require Cloud Billing to be enabled and can charge after the allowance is exceeded. AshaAI does not call those paid/billable TTS APIs.
+
+## API key storage
+
+When a key is entered, AshaAI saves it in a MIDP RecordStore belonging to the app on this phone. It is restored automatically the next time the app starts. The key is not embedded in the JAR, written to the source repository, or sent to the speech endpoint.
+
+**Important:** Series 40 MIDP RecordStore storage is local app storage, not an encrypted credential vault. Anyone with sufficient access to the handset/app data may be able to extract it. Use Options → Forget saved Gemini key to delete the saved key from the app. Exiting the MIDlet clears the in-memory copy but preserves the local saved copy.
+
+## Microphone and compatibility
+
+- Options → Check microphone formats queries the Nokia's Java ME capture MIME types.
+- The audio route reports the actual captured MIME type before upload.
+- Recording is limited to 5 seconds and 180 KiB. Audio stays in memory and is not saved as a local file.
+- If the Nokia only captures AMR, direct Gemini audio compatibility is still unresolved; this build does not falsely relabel or automatically convert AMR.
+- Google Cloud Speech-to-Text is not enabled because its free allowance requires linked Cloud Billing.
 
 ## Offline mode
 
-Use Options → Offline: ask by text, or choose the greeting, joke, or riddle. These answers work without a network connection and use the bundled Hungarian neural voice clips.
+Options → Offline: ask by text, greeting, joke, and riddle continue to use the bundled Piper Anna phrase clips. Those phrases work offline; arbitrary Gemini-generated answers require the online speech endpoint.
 
-## Controls and compatibility
+## Controls
 
 - Hold SPACE to record; release to send.
-- The center Select key is not intercepted. Native left Options and right Exit softkeys are preserved.
-- Java ME target: CLDC 1.1 / MIDP 2.0.
-- JSR-135 classes are compile-time API stubs only; the handset supplies its own Mobile Media API implementation.
-- No Gemini API key is embedded in the JAR or source repository.
+- The center Select key is not intercepted.
+- Native left Options and right Exit softkeys are preserved.
+- Target: CLDC 1.1 / MIDP 2.0 with the handset's JSR-135 implementation.
 
-## Known test requirements
+## Physical handset validation still required
 
-The actual handset's RecordControl.getContentType() value is included in the on-screen status before upload. Gemini accepts only its documented audio MIME formats; if the Nokia records an unsupported format, the next step is to identify whether the handset can be asked to capture a supported encoding or whether a lightweight conversion is possible. The new build has not yet been verified on the physical phone.
-
-## 0.5.1 fallback diagnostics
-
-- Options → Check microphone formats queries the Nokia's Java ME capture MIME types.
-- Options → Online: ask by text sends a typed Hungarian question to Gemini and receives a newly generated answer. This is a network fallback, not offline FAQ matching.
-- The audio route reports the handset's captured MIME type before upload.
-- Google Cloud Speech-to-Text is not enabled: its 60-minute monthly free allowance requires a linked Cloud Billing account, so it is not enabled without explicit approval.
+The CI build verifies compilation, CLDC class version, JAR structure, and bundled assets. It cannot verify the Nokia's TLS connection to the Translate endpoint, HTTP behavior, MP3 playback of downloaded audio, or RecordStore persistence. Those require testing on the actual Asha 210.
