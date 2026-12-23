@@ -441,18 +441,18 @@ public final class VoiceEngine {
             "using simple words and at most two short sentences. Be warm, accurate and " +
             "age-appropriate. Do not give dangerous instructions; for risky situations " +
             "tell the child to ask a trusted adult. If you do not know, say so honestly. " +
-            "\\n\\nCurrent question: " + question;
+            "\n\nCurrent question: " + question;
         StringBuffer body = new StringBuffer();
-        body.append("{\\"contents\\":[");
+        body.append("{\"contents\":[");
         boolean hasHistory = appendConversationHistory(body);
         if (hasHistory) body.append(",");
-        body.append("{\\"role\\":\\"user\\",\\"parts\\":[");
-        body.append("{\\"text\\":\\"").append(jsonEscape(prompt)).append("\\"}");
-        body.append("]}],\\"generationConfig\\":{\\"maxOutputTokens\\":120,");
-        body.append("\\"temperature\\":0.4}}");
+        body.append("{\"role\":\"user\",\"parts\":[");
+        body.append("{\"text\":\"").append(jsonEscape(prompt)).append("\"}");
+        body.append("]}],\"generationConfig\":{\"maxOutputTokens\":120,");
+        body.append("\"temperature\":0.4}}");
         String response = postGemini(key, model, body.toString());
-        int content = response.indexOf("\\"content\\"");
-        int parts = content < 0 ? 0 : response.indexOf("\\"parts\\"", content);
+        int content = response.indexOf("\"content\"");
+        int parts = content < 0 ? 0 : response.indexOf("\"parts\"", content);
         String answer = jsonStringValue(response, "text", parts < 0 ? 0 : parts);
         if (answer == null || answer.length() == 0) {
             throw new Exception("Gemini returned no answer text");
@@ -475,20 +475,20 @@ public final class VoiceEngine {
             "Do not include the labels in the spoken answer.";
 
         StringBuffer body = new StringBuffer();
-        body.append("{\\"contents\\":[");
+        body.append("{\"contents\":[");
         boolean hasHistory = appendConversationHistory(body);
         if (hasHistory) body.append(",");
-        body.append("{\\"role\\":\\"user\\",\\"parts\\":[");
-        body.append("{\\"text\\":\\"").append(jsonEscape(prompt)).append("\\"},");
-        body.append("{\\"inlineData\\":{\\"mimeType\\":\\"");
-        body.append(jsonEscape(mime)).append("\\",\\"data\\":\\"");
-        body.append(encodeBase64(audio)).append("\\"}}]}],");
-        body.append("\\"generationConfig\\":{\\"maxOutputTokens\\":160,");
-        body.append("\\"temperature\\":0.4}}");
+        body.append("{\"role\":\"user\",\"parts\":[");
+        body.append("{\"text\":\"").append(jsonEscape(prompt)).append("\"},");
+        body.append("{\"inlineData\":{\"mimeType\":\"");
+        body.append(jsonEscape(mime)).append("\",\"data\":\"");
+        body.append(encodeBase64(audio)).append("\"}}]}],");
+        body.append("\"generationConfig\":{\"maxOutputTokens\":160,");
+        body.append("\"temperature\":0.4}}");
 
         String response = postGemini(key, model, body.toString());
-        int content = response.indexOf("\\"content\\"");
-        int parts = content < 0 ? 0 : response.indexOf("\\"parts\\"", content);
+        int content = response.indexOf("\"content\"");
+        int parts = content < 0 ? 0 : response.indexOf("\"parts\"", content);
         String modelText = jsonStringValue(response, "text", parts < 0 ? 0 : parts);
         if (modelText == null || modelText.trim().length() == 0) {
             throw new Exception("Gemini returned no answer text");
@@ -516,10 +516,10 @@ public final class VoiceEngine {
     private synchronized boolean appendConversationHistory(StringBuffer body) {
         for (int i = 0; i < conversationCount; i++) {
             if (i > 0) body.append(",");
-            body.append("{\\"role\\":\\"user\\",\\"parts\\":[{\\"text\\":\\"");
-            body.append(jsonEscape(conversationQuestions[i])).append("\\"}]}");
-            body.append(",{\\"role\\":\\"model\\",\\"parts\\":[{\\"text\\":\\"");
-            body.append(jsonEscape(conversationAnswers[i])).append("\\"}]}");
+            body.append("{\"role\":\"user\",\"parts\":[{\"text\":\"");
+            body.append(jsonEscape(conversationQuestions[i])).append("\"}]}");
+            body.append(",{\"role\":\"model\",\"parts\":[{\"text\":\"");
+            body.append(jsonEscape(conversationAnswers[i])).append("\"}]}");
         }
         return conversationCount > 0;
     }
