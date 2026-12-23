@@ -1,0 +1,15 @@
+# name|spoken Hungarian response
+greeting|Szia! Én vagyok AshaAI. Kérdezz bátran!
+sun|A Nap egy csillag. Fényt és meleget ad a Földnek.
+moon|A Hold a Föld körül kering. Éjszaka gyakran látjuk az égen.
+spider|A póknak nyolc lába van. Nem rovar, hanem pókszabású.
+dog|A kutya emlős állat, és nagyon jó a szaglása.
+sky|Az ég azért kék, mert a levegő a kék fényt jobban szétszórja.
+joke|Miért ment a számítógép orvoshoz? Mert elkapott egy vírust!
+riddle|Mi az: reggel négy lábon jár, délben kettőn, este háromon? Az ember.
+math|Három meg kettő az öt. Ügyes vagy!
+fallback|Ezt még nem tudom, de tanulok. Kérdezz a Napról, a Holdról vagy az állatokról!
+thanks|Nagyon szívesen! Jó kérdés volt.
+goodbye|Szia! Vigyázz magadra, és kérdezz máskor is!
+dolphin|A delfin emlős állat, levegőt lélegzik, és nagyon ügyesen úszik.
+earth|A Föld egy bolygó. A Nap körül kering.
