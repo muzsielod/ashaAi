@@ -19,7 +19,7 @@ Open the repository's **Actions** tab, choose **Build AshaAI Hardware Test**, op
 - **Start recording / Stop recording:** requests `capture://audio` through JSR-135 and records to memory. Recording automatically stops after 10 seconds as a safety limit; for the test, speak for 3–5 seconds and stop it manually.
 - **Play recording:** attempts playback using the recorded MIME type reported by `RecordControl.getContentType()`, and displays the failing stage, MIME type and byte count when playback fails.
 - **HTTP test:** makes a read-only GET to `http://example.com/` to test basic network connectivity without sending user data.
-- **HTTPS test (3 hosts):** makes read-only GET requests to `https://example.com/`, `https://www.google.com/` and `https://www.cloudflare.com/`. It records the phone clock, Java ME platform properties, HTTP status, negotiated TLS protocol/cipher when exposed, and the exact stage/exception when a host fails.
+- **HTTPS test (4 hosts):** makes read-only GET requests to `https://example.com/`, `https://www.google.com/`  `https://www.cloudflare.com/`, and the unauthenticated Gemini API endpoint `https://generativelanguage.googleapis.com/v1beta/models` (no API key is sent). Any HTTP response, including an API authentication error, counts as a successful TLS/HTTP connection. It records the phone clock, Java ME platform properties, HTTP status, negotiated TLS protocol/cipher when exposed, and the exact stage/exception when a host fails.
 - **Readable diagnostics:** wraps text to the actual font pixel width, including long exception names without spaces. Use the up/down navigation keys, or the **Scroll log up/down** menu commands, to read the entire output.
 - **No audio upload:** recordings remain in memory. Nothing is sent to any server.
 
@@ -39,6 +39,7 @@ Output is written to `test-app/dist/`.
 
 ## Version history
 
+- **0.1.5:** adds the exact Gemini API hostname to the HTTPS/TLS probe, without sending an API key.
 - **0.1.4:** multi-host HTTPS/TLS probe, phone clock and Java ME platform diagnostics, negotiated protocol/cipher reporting.
 - **0.1.3:** pixel-accurate wrapping, long-word splitting and explicit scroll commands; improved D-pad game-action handling.
 - **0.1.2:** recording MIME type fix; separate HTTP and HTTPS probes; initial multi-line status display.

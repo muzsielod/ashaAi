@@ -94,3 +94,19 @@ The 0.1.4 diagnostic now probes `example.com`, `www.google.com` and `www.cloudfl
 2. Diagnose HTTPS without downgrading audio requests to plaintext HTTP on public networks. Test an additional TLS endpoint and capture full exception/stage before selecting a secure deployment approach.
 3. Treat Facebook and camera shortcut keys as firmware-reserved for now. Investigate supported system shortcut settings instead of attempting global interception from a MIDlet.
 4. Keep diagnostics readable on the Asha's small screen using measured text wrapping and scroll controls.
+
+
+## Follow-up multi-host HTTPS result (2026-12-23)
+
+The user reports **1 successful HTTPS connection out of 3**. The confirmed successful result is:
+
+| Host | Result |
+|---|---|
+| `https://www.google.com/` | `TLS/HTTP OK`, HTTP status **200** |
+| Other two original hosts | Failed; exact per-host output has not yet been provided. One reported failure is `java.io.IOException: 60 - Error in HTTP operation`. |
+
+This proves that the handset's Java ME HTTPS stack can complete a TLS/HTTP exchange with at least one public host. HTTPS is therefore not universally unavailable on the device. Error 60 remains a generic networking exception; the two failed hosts and their precise stages must be read from the complete log before assigning a cause.
+
+The next diagnostic build adds the actual Gemini API hostname, `generativelanguage.googleapis.com`, using the unauthenticated `/v1beta/models` path. It deliberately sends no API key. An API-level HTTP response such as 401 or 403 counts as a successful TLS test; it is not an API functionality test. A successful request to `www.google.com` alone does not establish compatibility with the Gemini API host.
+
+Do not upload recordings or send credentials until the production endpoint has passed a direct HTTPS test. Plain HTTP remains unacceptable for audio or authentication traffic.
