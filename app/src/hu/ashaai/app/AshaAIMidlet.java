@@ -26,6 +26,8 @@ public final class AshaAIMidlet extends MIDlet
     private TextBox keyBox;
     private List optionsList;
     private Alert errorAlert;
+    private String apiKey;
+    private volatile boolean liveTestBusy;
 
     // Use native MIDP softkey placement: SCREEN on the left, EXIT on the right.
     private final Command optionsCommand =
@@ -66,13 +68,15 @@ public final class AshaAIMidlet extends MIDlet
 
     protected void destroyApp(boolean unconditional) {
         if (engine != null) engine.shutdown();
+        apiKey = null;
     }
 
     public void commandAction(Command command, Displayable displayable) {
         if (displayable == keyBox) {
             if (command == saveKeyCommand) {
                 String value = keyBox.getString();
-                if (engine != null) engine.setApiKey(value);
+                apiKey = value == null ? "" : value.trim();
+                if (engine != null) engine.setApiKey(apiKey);
                 keyBox.setString("");
                 keyBox = null;
                 Display.getDisplay(this).setCurrent(canvas);
@@ -102,6 +106,10 @@ public final class AshaAIMidlet extends MIDlet
                     engine.testGeminiConnection();
                 } else if (selected == 2) {
                     engine.sayHello();
+                } else if (selected == 3) {
+                    testGeminiLive();
+                } else if (selected == 4) {
+                    checkMicrophoneStream();
                 }
             } else if (command == backCommand) {
                 optionsList = null;
@@ -129,7 +137,71 @@ public final class AshaAIMidlet extends MIDlet
 
     private void exitApp() {
         if (engine != null) engine.shutdown();
+        apiKey = null;
         notifyDestroyed();
+    }
+
+    private void testGeminiLive() {
+        final String key = apiKey;
+        if (key == null || key.length() == 0) {
+            showErrorAlert("Set Gemini API key in Options first");
+            return;
+        }
+        if (liveTestBusy) return;
+        liveTestBusy = true;
+        onAppStatus("CONNECTING", "Opening Gemini Live WebSocket");
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    GeminiLiveClient.speakGreeting(key, AshaAIMidlet.this);
+                } catch (Throwable error) {
+                    String detail = error.getMessage();
+                    if (detail == null || detail.length() == 0) {
+                        detail = error.getClass().getName();
+                    }
+                    onAppStatus("ERROR", "Live: " + detail);
+                } finally {
+                    liveTestBusy = false;
+                }
+            }
+        }).start();
+    }
+
+    private void checkMicrophoneStream() {
+        if (liveTestBusy) return;
+        liveTestBusy = true;
+        onAppStatus("CONNECTING", "Checking microphone stream");
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    final String result = GeminiLiveClient.inspectMicrophoneStream();
+                    Display.getDisplay(AshaAIMidlet.this).callSerially(new Runnable() {
+                        public void run() {
+                            liveTestBusy = false;
+                            showInformationAlert("Microphone stream test", result);
+                            if (canvas != null) {
+                                canvas.setState("READY", "Microphone diagnostic complete");
+                            }
+                        }
+                    });
+                } catch (Throwable error) {
+                    String detail = error.getMessage();
+                    if (detail == null || detail.length() == 0) {
+                        detail = error.getClass().getName();
+                    }
+                    liveTestBusy = false;
+                    onAppStatus("ERROR", "Mic test: " + detail);
+                }
+            }
+        }).start();
+    }
+
+    private void showInformationAlert(String title, String message) {
+        errorAlert = new Alert(title, message, null, AlertType.INFO);
+        errorAlert.addCommand(dismissErrorCommand);
+        errorAlert.setCommandListener(this);
+        errorAlert.setTimeout(Alert.FOREVER);
+        Display.getDisplay(this).setCurrent(errorAlert, canvas);
     }
 
     private void openOptions() {
@@ -137,6 +209,8 @@ public final class AshaAIMidlet extends MIDlet
         optionsList.append("Set Gemini API key", null);
         optionsList.append("Test Gemini", null);
         optionsList.append("Say hello", null);
+        optionsList.append("Test Gemini Live", null);
+        optionsList.append("Check mic stream", null);
         optionsList.addCommand(backCommand);
         optionsList.setCommandListener(this);
         Display.getDisplay(this).setCurrent(optionsList);

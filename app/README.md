@@ -1,4 +1,4 @@
-# AshaAI — direct Gemini proof-of-life build
+# AshaAI — Gemini Live WebSocket proof-of-concept
 
 This is a personal real-device test build for the Nokia Asha 210. It calls Gemini directly over HTTPS so the handset can be tested without the earlier Cloudflare gateway.
 
@@ -11,7 +11,7 @@ This is a personal real-device test build for the Nokia Asha 210. It calls Gemin
 - **QWERTY spacebar: fallback push-to-talk.** The spacebar remains enabled because it was confirmed to work on the handset during earlier tests.
 - The Facebook and camera shortcut buttons are not used.
 - Recording automatically stops after five seconds, even if a trigger remains held.
-- The Options menu contains Set Gemini API key, Test Gemini, and Say hello.
+- The Options menu contains Set Gemini API key, Test Gemini, Say hello, Test Gemini Live, and Check mic stream.
 - Errors open a persistent alert. HTTP failures include Google's JSON error message when the handset's Java ME HTTP implementation makes the response body available.
 
 ## Gemini availability and retry
@@ -21,6 +21,14 @@ Gemini HTTP 408, 429, 500, 502, 503 and 504 responses are treated as transient. 
 For question answering, AshaAI first uses `gemini-3.8-flash`. If that model still returns HTTP 503 after all three attempts, the app automatically falls back to `gemini-3.5-flash-lite`, which accepts audio input and returns text. The existing `gemini-3.8-flash-tts` model is still used to speak the answer. If both answering models return 503, the app displays the errors for both models.
 
 This fallback is not a guarantee of availability: Google may also overload the fallback model. It avoids repeatedly sending the same question only to the 3.8 model when its serving capacity is unavailable.
+
+## Gemini Live WebSocket proof-of-concept (v0.2.0)
+
+- Test Gemini Live opens a direct TLS WebSocket to Google's Live API using the current recommended model, `gemini-live-1`.
+- It sends a short Hungarian text prompt and receives the spoken reply as PCM audio over that same WebSocket. The response is wrapped as WAV only for the handset's JSR-135 playback player.
+- This verifies WebSocket/TLS access, Live API authentication, model setup, server audio frames, and playback. It is a transport/audio-output test; the handset microphone is not yet being streamed to Gemini in this build.
+- Check mic stream records a short sample only into a counting stream in RAM. It reports the capture MIME type and whether the handset writes bytes while recording or only after `commit()`. The test discards the captured bytes and saves no recording.
+- The microphone path can be connected to Live only after the actual MIME type is known. Gemini Live audio input currently requires 16 kHz PCM, so an AMR or other compressed handset capture format would need conversion.
 
 ## What it does
 
@@ -60,6 +68,13 @@ Do not paste the key into chat, GitHub source, or any public issue.
 - Fallback speech understanding after repeated HTTP 503: gemini-3.5-flash-lite (audio input, text output).
 - Speech output: gemini-3.8-flash-tts (complete WAV by default, 16-bit PCM, 24 kHz, mono).
 - The actual microphone codec still needs to be checked against the handset's recorded MIME type. If the codec is not one of Gemini's supported input formats, the question path may require on-device or gateway-side conversion.
+
+## Test sequence
+
+1. Install the v0.2.0 JAR/JAD and enter the Gemini API key again. Keys are not persisted between MIDlet sessions or installs.
+2. Open Options and run Test Gemini Live. A successful test should speak a short Hungarian greeting without using the REST generateContent or TTS requests.
+3. Run Check mic stream and report the full diagnostic text. The important fields are the capture MIME type, bytes written during capture, and whether Live stream is YES or NO.
+4. The original push-to-talk path remains available and unchanged.
 
 ## Build
 
