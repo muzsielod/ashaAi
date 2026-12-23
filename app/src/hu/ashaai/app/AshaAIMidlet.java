@@ -1,5 +1,7 @@
 package hu.ashaai.app;
 
+import javax.microedition.lcdui.Alert;
+import javax.microedition.lcdui.AlertType;
 import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Command;
 import javax.microedition.lcdui.CommandListener;
@@ -20,6 +22,7 @@ public final class AshaAIMidlet extends MIDlet
     private AppCanvas canvas;
     private VoiceEngine engine;
     private TextBox keyBox;
+    private boolean keyPasteMode;
 
     private final Command keyCommand =
         new Command("Set Gemini API key", Command.SCREEN, 1);
@@ -33,8 +36,12 @@ public final class AshaAIMidlet extends MIDlet
         new Command("Stop and send", Command.SCREEN, 5);
     private final Command saveKeyCommand =
         new Command("Use key", Command.OK, 1);
+    private final Command pasteKeyCommand =
+        new Command("Paste key", Command.SCREEN, 2);
+    private final Command hideKeyCommand =
+        new Command("Hide key", Command.SCREEN, 2);
     private final Command cancelKeyCommand =
-        new Command("Cancel", Command.CANCEL, 2);
+        new Command("Cancel", Command.CANCEL, 3);
     private final Command exitCommand =
         new Command("Exit", Command.EXIT, 9);
 
@@ -69,11 +76,17 @@ public final class AshaAIMidlet extends MIDlet
                 if (engine != null) engine.setApiKey(value);
                 keyBox.setString("");
                 keyBox = null;
+                keyPasteMode = false;
                 Display.getDisplay(this).setCurrent(canvas);
                 onAppStatus("READY", "Key held in memory only");
+            } else if (command == pasteKeyCommand) {
+                prepareNativePaste();
+            } else if (command == hideKeyCommand) {
+                setKeyPasteMode(false);
             } else if (command == cancelKeyCommand) {
                 keyBox.setString("");
                 keyBox = null;
+                keyPasteMode = false;
                 Display.getDisplay(this).setCurrent(canvas);
             }
             return;
@@ -96,11 +109,48 @@ public final class AshaAIMidlet extends MIDlet
     }
 
     private void openKeyEditor() {
+        keyPasteMode = false;
         keyBox = new TextBox("Gemini API key", "", 256, TextField.PASSWORD);
         keyBox.addCommand(saveKeyCommand);
+        keyBox.addCommand(pasteKeyCommand);
         keyBox.addCommand(cancelKeyCommand);
         keyBox.setCommandListener(this);
         Display.getDisplay(this).setCurrent(keyBox);
+    }
+
+    /**
+     * MIDP has no standard clipboard-read API. On supported Nokia firmware,
+     * the device's native text editor can handle Paste once the field is no
+     * longer in PASSWORD mode. The actual paste remains a handset UI action.
+     */
+    private void prepareNativePaste() {
+        if (keyBox == null) return;
+        keyBox.setString("");
+        setKeyPasteMode(true);
+
+        Alert alert = new Alert(
+            "Paste Gemini key",
+            "Paste mode is enabled. Close this message, then use the phone's " +
+            "own text-editor Paste option in the key field. The key will be " +
+            "visible while paste mode is on. Choose Use key when finished.",
+            null,
+            AlertType.INFO);
+        alert.setTimeout(Alert.FOREVER);
+        Display.getDisplay(this).setCurrent(alert, keyBox);
+    }
+
+    private void setKeyPasteMode(boolean enabled) {
+        if (keyBox == null) return;
+        keyPasteMode = enabled;
+        keyBox.setConstraints(enabled ? TextField.ANY : TextField.PASSWORD);
+        keyBox.setTitle(enabled ? "Paste Gemini API key" : "Gemini API key");
+        if (enabled) {
+            keyBox.removeCommand(pasteKeyCommand);
+            keyBox.addCommand(hideKeyCommand);
+        } else {
+            keyBox.removeCommand(hideKeyCommand);
+            keyBox.addCommand(pasteKeyCommand);
+        }
     }
 
     public void onAppStatus(String state, String detail) {
