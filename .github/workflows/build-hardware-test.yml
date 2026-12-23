@@ -1,0 +1,41 @@
+name: Build AshaAI Hardware Test
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "test-app/**"
+      - ".github/workflows/build-hardware-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build and verify MIDlet
+        run: bash ./test-app/build.sh
+
+      - name: Publish JAR and JAD
+        uses: actions/upload-artifact@v4
+        with:
+          name: AshaAI-Hardware-Test
+          path: |
+            test-app/dist/AshaAI-Hardware-Test.jar
+            test-app/dist/AshaAI-Hardware-Test.jad
+            test-app/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
