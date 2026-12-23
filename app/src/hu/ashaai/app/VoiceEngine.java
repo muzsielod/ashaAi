@@ -22,6 +22,7 @@ public final class VoiceEngine {
     private static final String TTS_MODEL = "gemini-3.8-flash-tts";
     private static final int MAX_HTTP_BYTES = 700 * 1024;
     private static final int MAX_ERROR_BYTES = 8 * 1024;
+    private static final int MAX_GEMINI_ATTEMPTS = 3;
     private static final int MAX_RECORDING_BYTES = 180 * 1024;
     private static final int MAX_RECORDING_MS = 5000;
 
@@ -65,7 +66,7 @@ public final class VoiceEngine {
                     connection.setRequestMethod(HttpConnection.GET);
                     connection.setRequestProperty("x-goog-api-key", key);
                     connection.setRequestProperty("User-Agent",
-                        "AshaAI-JavaME/0.1.3 Nokia-Asha-210");
+                        "AshaAI-JavaME/0.1.7 Nokia-Asha-210");
                     int code = connection.getResponseCode();
                     if (code == HttpConnection.HTTP_OK) {
                         status("READY", "Gemini HTTPS and API key OK");
@@ -260,6 +261,45 @@ public final class VoiceEngine {
 
     private String postGemini(String key, String model, String json)
             throws Exception {
+        Exception lastError = null;
+        int delayMs = 1000;
+        for (int attempt = 0; attempt < MAX_GEMINI_ATTEMPTS; attempt++) {
+            try {
+                return postGeminiOnce(key, model, json);
+            } catch (Exception error) {
+                lastError = error;
+                if (!isRetryableGeminiError(error) ||
+                        attempt == MAX_GEMINI_ATTEMPTS - 1) {
+                    throw error;
+                }
+                status("THINKING", "Gemini busy; retry " +
+                    (attempt + 2) + " of " + MAX_GEMINI_ATTEMPTS);
+                try {
+                    Thread.sleep(delayMs);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw error;
+                }
+                delayMs = delayMs * 2;
+            }
+        }
+        throw lastError == null
+            ? new Exception("Gemini request failed") : lastError;
+    }
+
+    private boolean isRetryableGeminiError(Exception error) {
+        String message = error.getMessage();
+        if (message == null) return false;
+        return message.indexOf("Gemini HTTP 408") >= 0 ||
+            message.indexOf("Gemini HTTP 429") >= 0 ||
+            message.indexOf("Gemini HTTP 500") >= 0 ||
+            message.indexOf("Gemini HTTP 502") >= 0 ||
+            message.indexOf("Gemini HTTP 503") >= 0 ||
+            message.indexOf("Gemini HTTP 504") >= 0;
+    }
+
+    private String postGeminiOnce(String key, String model, String json)
+            throws Exception {
         HttpConnection connection = null;
         OutputStream output = null;
         InputStream input = null;
@@ -272,7 +312,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.1.3 Nokia-Asha-210");
+                "AshaAI-JavaME/0.1.7 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();

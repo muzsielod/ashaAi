@@ -29,7 +29,7 @@ download() {
     local destination="$2"
     if [ ! -s "$destination" ]; then
         echo "Downloading $(basename "$destination")"
-        curl --fail --location --retry 3 --silent --show-error "$url" -o "$destination.tmp"
+        curl --fail --location --retry 6 --retry-all-errors --retry-delay 3 --retry-max-time 120 --silent --show-error "$url" -o "$destination.tmp"
         mv "$destination.tmp" "$destination"
     fi
 }
