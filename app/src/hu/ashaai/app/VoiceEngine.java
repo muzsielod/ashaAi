@@ -21,6 +21,7 @@ public final class VoiceEngine {
     private static final String TEXT_MODEL = "gemini-3.8-flash";
     private static final String TTS_MODEL = "gemini-3.8-flash-tts";
     private static final int MAX_HTTP_BYTES = 700 * 1024;
+    private static final int MAX_ERROR_BYTES = 8 * 1024;
     private static final int MAX_RECORDING_BYTES = 180 * 1024;
     private static final int MAX_RECORDING_MS = 5000;
 
@@ -35,7 +36,7 @@ public final class VoiceEngine {
 
     public VoiceEngine(AppStatusListener statusListener) {
         listener = statusListener;
-        status("READY", "Set Gemini API key first");
+        status("READY", "Set your key in Options");
     }
 
     public void setApiKey(String value) {
@@ -49,7 +50,7 @@ public final class VoiceEngine {
         if (busy || recordingNow) return;
         final String key = apiKey;
         if (key == null || key.length() == 0) {
-            status("ERROR", "Set Gemini API key first");
+            status("ERROR", "Set Gemini API key in Options first");
             return;
         }
         busy = true;
@@ -64,12 +65,12 @@ public final class VoiceEngine {
                     connection.setRequestMethod(HttpConnection.GET);
                     connection.setRequestProperty("x-goog-api-key", key);
                     connection.setRequestProperty("User-Agent",
-                        "AshaAI-JavaME/0.1.2 Nokia-Asha-210");
+                        "AshaAI-JavaME/0.1.3 Nokia-Asha-210");
                     int code = connection.getResponseCode();
                     if (code == HttpConnection.HTTP_OK) {
                         status("READY", "Gemini HTTPS and API key OK");
                     } else {
-                        status("ERROR", "Gemini HTTP " + code);
+                        status("ERROR", formatHttpError(connection, code));
                     }
                 } catch (Throwable t) {
                     status("ERROR", errorName(t));
@@ -87,7 +88,7 @@ public final class VoiceEngine {
         if (busy || recordingNow) return;
         final String key = apiKey;
         if (key == null || key.length() == 0) {
-            status("ERROR", "Set Gemini API key first");
+            status("ERROR", "Set Gemini API key in Options first");
             return;
         }
         busy = true;
@@ -111,7 +112,7 @@ public final class VoiceEngine {
     public void startRecording() {
         if (busy || recordingNow) return;
         if (apiKey == null || apiKey.length() == 0) {
-            status("ERROR", "Set Gemini API key first");
+            status("ERROR", "Set Gemini API key in Options first");
             return;
         }
         busy = true;
@@ -137,7 +138,7 @@ public final class VoiceEngine {
                     recordingNow = true;
                     busy = false;
                     final int session = ++recordingSession;
-                    status("RECORDING", "Speak now; auto-stop after 5 seconds");
+                    status("RECORDING", "Release center key to send");
 
                     new Thread(new Runnable() {
                         public void run() {
@@ -163,7 +164,7 @@ public final class VoiceEngine {
         final String key = apiKey;
         busy = true;
         recordingNow = false;
-        status("THINKING", "Finishing question");
+        status("THINKING", "Finishing your question");
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -175,7 +176,7 @@ public final class VoiceEngine {
                     recording = null;
 
                     if (audio == null || audio.length == 0) {
-                        throw new Exception("Empty recording");
+                        throw new Exception("Empty recording; hold the key a little longer");
                     }
                     if (audio.length > MAX_RECORDING_BYTES) {
                         throw new Exception("Recording exceeded size limit");
@@ -184,7 +185,8 @@ public final class VoiceEngine {
                         throw new Exception("Recorder did not report audio MIME type");
                     }
 
-                    status("THINKING", "Gemini is listening");
+                    status("THINKING", "Sending " + mime + " audio (" +
+                        audio.length + " bytes) to Gemini");
                     String answer = requestAnswer(key, audio, mime);
                     status("THINKING", "Preparing spoken answer");
                     byte[] spoken = requestSpeech(key, answer);
@@ -270,7 +272,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.1.2 Nokia-Asha-210");
+                "AshaAI-JavaME/0.1.3 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();
@@ -281,8 +283,7 @@ public final class VoiceEngine {
 
             int code = connection.getResponseCode();
             if (code != HttpConnection.HTTP_OK) {
-                throw new Exception("Gemini HTTP " + code +
-                    " (" + connection.getResponseMessage() + ")");
+                throw new Exception(formatHttpError(connection, code));
             }
             input = connection.openInputStream();
             byte[] bytes = readLimited(input, MAX_HTTP_BYTES);
@@ -298,6 +299,93 @@ public final class VoiceEngine {
                 try { connection.close(); } catch (Throwable ignored) { }
             }
         }
+    }
+
+    /**
+     * Captures Google's JSON error message when the Series 40 HTTP stack
+     * exposes an error response stream. The status and HTTP reason are kept
+     * even when the handset refuses to provide the response body.
+     */
+    private String formatHttpError(HttpConnection connection, int code) {
+        StringBuffer result = new StringBuffer("Gemini HTTP ");
+        result.append(code);
+        try {
+            String reason = connection.getResponseMessage();
+            if (reason != null && reason.length() > 0) {
+                result.append(" (").append(reason).append(")");
+            }
+        } catch (Throwable ignored) { }
+
+        String body = readErrorBody(connection);
+        if (body.length() > 0) {
+            String googleStatus = jsonStringValue(body, "status", 0);
+            String googleMessage = jsonStringValue(body, "message", 0);
+            if (googleStatus != null && googleStatus.length() > 0) {
+                result.append("\nGoogle status: ").append(googleStatus);
+            }
+            if (googleMessage != null && googleMessage.length() > 0) {
+                result.append("\nGoogle says: ").append(shorten(googleMessage, 360));
+            } else {
+                result.append("\nResponse: ").append(shorten(compact(body), 360));
+            }
+        } else {
+            result.append("\nThe phone could not read Google's error response body.");
+            try {
+                String contentType = connection.getHeaderField("Content-Type");
+                if (contentType != null && contentType.length() > 0) {
+                    result.append("\nContent type: ").append(contentType);
+                }
+            } catch (Throwable ignored) { }
+        }
+        return result.toString();
+    }
+
+    private String readErrorBody(HttpConnection connection) {
+        InputStream input = null;
+        try {
+            input = connection.openInputStream();
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[512];
+            int total = 0;
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                int allowed = count;
+                if (total + count > MAX_ERROR_BYTES) {
+                    allowed = MAX_ERROR_BYTES - total;
+                }
+                if (allowed > 0) bytes.write(buffer, 0, allowed);
+                total += allowed;
+                if (total >= MAX_ERROR_BYTES) break;
+            }
+            return new String(bytes.toByteArray(), "UTF-8");
+        } catch (Throwable ignored) {
+            return "";
+        } finally {
+            if (input != null) {
+                try { input.close(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    private String compact(String value) {
+        StringBuffer result = new StringBuffer();
+        boolean space = false;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch == '\r' || ch == '\n' || ch == '\t' || ch == ' ') {
+                if (!space) result.append(' ');
+                space = true;
+            } else {
+                result.append(ch);
+                space = false;
+            }
+        }
+        return result.toString().trim();
+    }
+
+    private String shorten(String value, int maximum) {
+        if (value == null || value.length() <= maximum) return value;
+        return value.substring(0, maximum) + "...";
     }
 
     private byte[] readLimited(InputStream input, int limit) throws Exception {

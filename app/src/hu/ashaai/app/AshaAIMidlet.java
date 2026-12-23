@@ -9,31 +9,30 @@ import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.List;
 import javax.microedition.lcdui.TextBox;
 import javax.microedition.lcdui.TextField;
 import javax.microedition.midlet.MIDlet;
 
 /**
- * First real-device MVP. The temporary API-key editor is only for direct
- * Gemini connectivity testing; the key is held in memory and never stored.
+ * Voice-first AshaAI interface for Nokia Asha 210.
+ * The center/select key is used as push-to-talk: press to record,
+ * release to send. The API key remains in memory only.
  */
 public final class AshaAIMidlet extends MIDlet
         implements CommandListener, AppStatusListener {
     private AppCanvas canvas;
     private VoiceEngine engine;
     private TextBox keyBox;
-    private boolean keyPasteMode;
+    private List optionsList;
+    private Alert errorAlert;
 
-    private final Command keyCommand =
-        new Command("Set Gemini API key", Command.SCREEN, 1);
-    private final Command checkCommand =
-        new Command("Test Gemini", Command.SCREEN, 2);
-    private final Command helloCommand =
-        new Command("Say hello", Command.SCREEN, 3);
-    private final Command recordCommand =
-        new Command("Record question", Command.SCREEN, 4);
-    private final Command sendCommand =
-        new Command("Stop and send", Command.SCREEN, 5);
+    private final Command optionsCommand =
+        new Command("Options", Command.SCREEN, 1);
+    private final Command exitCommand =
+        new Command("Exit", Command.EXIT, 2);
+    private final Command backCommand =
+        new Command("Back", Command.BACK, 2);
     private final Command saveKeyCommand =
         new Command("Use key", Command.OK, 1);
     private final Command pasteKeyCommand =
@@ -42,17 +41,13 @@ public final class AshaAIMidlet extends MIDlet
         new Command("Hide key", Command.SCREEN, 2);
     private final Command cancelKeyCommand =
         new Command("Cancel", Command.CANCEL, 3);
-    private final Command exitCommand =
-        new Command("Exit", Command.EXIT, 9);
+    private final Command dismissErrorCommand =
+        new Command("OK", Command.OK, 1);
 
     protected void startApp() {
         if (canvas == null) {
             canvas = new AppCanvas();
-            canvas.addCommand(keyCommand);
-            canvas.addCommand(checkCommand);
-            canvas.addCommand(helloCommand);
-            canvas.addCommand(recordCommand);
-            canvas.addCommand(sendCommand);
+            canvas.addCommand(optionsCommand);
             canvas.addCommand(exitCommand);
             canvas.setCommandListener(this);
             engine = new VoiceEngine(this);
@@ -76,17 +71,44 @@ public final class AshaAIMidlet extends MIDlet
                 if (engine != null) engine.setApiKey(value);
                 keyBox.setString("");
                 keyBox = null;
-                keyPasteMode = false;
                 Display.getDisplay(this).setCurrent(canvas);
-                onAppStatus("READY", "Key held in memory only");
+                return;
             } else if (command == pasteKeyCommand) {
                 prepareNativePaste();
+                return;
             } else if (command == hideKeyCommand) {
                 setKeyPasteMode(false);
+                return;
             } else if (command == cancelKeyCommand) {
                 keyBox.setString("");
                 keyBox = null;
-                keyPasteMode = false;
+                Display.getDisplay(this).setCurrent(canvas);
+                return;
+            }
+        }
+
+        if (displayable == optionsList) {
+            if (command == List.SELECT_COMMAND) {
+                int selected = optionsList.getSelectedIndex();
+                optionsList = null;
+                Display.getDisplay(this).setCurrent(canvas);
+                if (selected == 0) {
+                    openKeyEditor();
+                } else if (selected == 1) {
+                    engine.testGeminiConnection();
+                } else if (selected == 2) {
+                    engine.sayHello();
+                }
+            } else if (command == backCommand) {
+                optionsList = null;
+                Display.getDisplay(this).setCurrent(canvas);
+            }
+            return;
+        }
+
+        if (displayable == errorAlert) {
+            if (command == dismissErrorCommand) {
+                errorAlert = null;
                 Display.getDisplay(this).setCurrent(canvas);
             }
             return;
@@ -95,21 +117,22 @@ public final class AshaAIMidlet extends MIDlet
         if (command == exitCommand) {
             if (engine != null) engine.shutdown();
             notifyDestroyed();
-        } else if (command == keyCommand) {
-            openKeyEditor();
-        } else if (command == checkCommand) {
-            engine.testGeminiConnection();
-        } else if (command == helloCommand) {
-            engine.sayHello();
-        } else if (command == recordCommand) {
-            engine.startRecording();
-        } else if (command == sendCommand) {
-            engine.stopAndAsk();
+        } else if (command == optionsCommand) {
+            openOptions();
         }
     }
 
+    private void openOptions() {
+        optionsList = new List("Options", List.IMPLICIT);
+        optionsList.append("Set Gemini API key", null);
+        optionsList.append("Test Gemini", null);
+        optionsList.append("Say hello", null);
+        optionsList.addCommand(backCommand);
+        optionsList.setCommandListener(this);
+        Display.getDisplay(this).setCurrent(optionsList);
+    }
+
     private void openKeyEditor() {
-        keyPasteMode = false;
         keyBox = new TextBox("Gemini API key", "", 256, TextField.PASSWORD);
         keyBox.addCommand(saveKeyCommand);
         keyBox.addCommand(pasteKeyCommand);
@@ -141,7 +164,6 @@ public final class AshaAIMidlet extends MIDlet
 
     private void setKeyPasteMode(boolean enabled) {
         if (keyBox == null) return;
-        keyPasteMode = enabled;
         keyBox.setConstraints(enabled ? TextField.ANY : TextField.PASSWORD);
         keyBox.setTitle(enabled ? "Paste Gemini API key" : "Gemini API key");
         if (enabled) {
@@ -153,14 +175,35 @@ public final class AshaAIMidlet extends MIDlet
         }
     }
 
-    public void onAppStatus(String state, String detail) {
-        if (canvas != null) canvas.setState(state, detail);
+    public void onAppStatus(final String state, final String detail) {
+        final Display display = Display.getDisplay(this);
+        display.callSerially(new Runnable() {
+            public void run() {
+                if (canvas != null) canvas.setState(state, detail);
+                if ("ERROR".equals(state)) showErrorAlert(detail);
+            }
+        });
+    }
+
+    private void showErrorAlert(String detail) {
+        String message = detail == null || detail.length() == 0
+            ? "An unknown error occurred." : detail;
+        errorAlert = new Alert("AshaAI error", message, null, AlertType.ERROR);
+        errorAlert.addCommand(dismissErrorCommand);
+        errorAlert.setCommandListener(this);
+        errorAlert.setTimeout(Alert.FOREVER);
+        Display.getDisplay(this).setCurrent(errorAlert, canvas);
     }
 
     private final class AppCanvas extends Canvas {
         private String state = "READY";
-        private String detail = "Set Gemini API key first";
-        private Font font = Font.getDefaultFont();
+        private String detail = "Set your key in Options";
+        private final Font font = Font.getDefaultFont();
+        private final Font titleFont =
+            Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE);
+        private final Font buttonFont =
+            Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE);
+        private boolean askKeyDown;
 
         void setState(String nextState, String nextDetail) {
             state = nextState == null ? "READY" : nextState;
@@ -168,22 +211,54 @@ public final class AshaAIMidlet extends MIDlet
             repaint();
         }
 
+        protected void keyPressed(int keyCode) {
+            if (isAskKey(keyCode) && !askKeyDown) {
+                askKeyDown = true;
+                if (engine != null) engine.startRecording();
+            }
+        }
+
+        protected void keyReleased(int keyCode) {
+            if (isAskKey(keyCode) && askKeyDown) {
+                askKeyDown = false;
+                if (engine != null) engine.stopAndAsk();
+            }
+        }
+
+        private boolean isAskKey(int keyCode) {
+            try {
+                if (getGameAction(keyCode) == FIRE) return true;
+            } catch (IllegalArgumentException ignored) {
+                // Some Series 40 key codes are not mapped to game actions.
+            }
+            return keyCode == KEY_NUM5 || keyCode == FIRE;
+        }
+
         protected void paint(Graphics g) {
             int width = getWidth();
             int height = getHeight();
             int cx = width / 2;
-            int cy = height / 2 - 8;
-            int diameter = Math.min(width, height) / 2;
 
             g.setColor(248, 250, 252);
             g.fillRect(0, 0, width, height);
 
+            g.setColor(24, 39, 55);
+            g.setFont(titleFont);
+            String title = "AshaAI";
+            g.drawString(title, cx - titleFont.stringWidth(title) / 2,
+                8, Graphics.TOP | Graphics.LEFT);
+
+            int diameter = Math.min(width - 32,
+                Math.min(width * 2 / 5, height / 3));
+            if (diameter < 52) diameter = Math.max(40, width - 24);
+            int cy = height / 2 - 12;
+
             if ("RECORDING".equals(state)) {
-                g.setColor(205, 55, 55);
+                g.setColor(196, 54, 54);
             } else if ("CONNECTING".equals(state) || "THINKING".equals(state)) {
-                g.setColor(225, 148, 42);
+                g.setColor(220, 143, 38);
             } else if ("SPEAKING".equals(state)) {
-                g.setColor(48, 145, 104);
+                g.setColor(45, 139, 99);
             } else if ("ERROR".equals(state)) {
                 g.setColor(170, 45, 45);
             } else {
@@ -193,35 +268,44 @@ public final class AshaAIMidlet extends MIDlet
                 diameter, diameter, 0, 360);
 
             g.setColor(255, 255, 255);
-            int eyeY = cy - diameter / 8;
-            int eyeSize = Math.max(4, diameter / 12);
-            g.fillArc(cx - diameter / 5 - eyeSize / 2, eyeY,
-                eyeSize, eyeSize, 0, 360);
-            g.fillArc(cx + diameter / 5 - eyeSize / 2, eyeY,
-                eyeSize, eyeSize, 0, 360);
-            g.drawArc(cx - diameter / 5, cy + diameter / 10,
-                diameter * 2 / 5, diameter / 4, 200, 140);
+            g.setFont(buttonFont);
+            String buttonLabel = "ASK";
+            if ("RECORDING".equals(state)) buttonLabel = "TALK";
+            else if ("CONNECTING".equals(state) ||
+                     "THINKING".equals(state)) buttonLabel = "WAIT";
+            else if ("SPEAKING".equals(state)) buttonLabel = "PLAY";
+            int labelWidth = buttonFont.stringWidth(buttonLabel);
+            g.drawString(buttonLabel, cx - labelWidth / 2,
+                cy - buttonFont.getHeight() / 2,
+                Graphics.TOP | Graphics.LEFT);
 
-            g.setColor(20, 32, 45);
+            g.setColor(35, 48, 62);
             g.setFont(font);
-            String label = "AshaAI";
-            g.drawString(label, cx - font.stringWidth(label) / 2,
-                cy + diameter / 2 + 5, Graphics.TOP | Graphics.LEFT);
+            String hint = "RECORDING".equals(state)
+                ? "Release center key to send"
+                : "Hold center key to talk";
+            hint = fitText(hint, width - 12);
+            g.drawString(hint, cx - font.stringWidth(hint) / 2,
+                cy + diameter / 2 + 9, Graphics.TOP | Graphics.LEFT);
 
-            if (detail != null && detail.length() > 0) {
-                String diagnostic = fitText(detail, width - 10);
-                int detailY = height - font.getHeight() * 2 - 8;
-                g.drawString(diagnostic, cx - font.stringWidth(diagnostic) / 2,
+            String diagnostic = fitText(detail, width - 12);
+            if (diagnostic.length() > 0) {
+                int detailY = height - font.getHeight() * 2 - 7;
+                g.drawString(diagnostic,
+                    cx - font.stringWidth(diagnostic) / 2,
                     detailY, Graphics.TOP | Graphics.LEFT);
             }
 
+            g.setFont(font);
             String stateLabel = state;
-            int stateY = height - font.getHeight() - 5;
-            g.drawString(stateLabel, cx - font.stringWidth(stateLabel) / 2,
-                stateY, Graphics.TOP | Graphics.LEFT);
+            g.drawString(stateLabel,
+                cx - font.stringWidth(stateLabel) / 2,
+                height - font.getHeight() - 4,
+                Graphics.TOP | Graphics.LEFT);
         }
 
         private String fitText(String value, int maxWidth) {
+            if (value == null || value.length() == 0) return "";
             if (font.stringWidth(value) <= maxWidth) return value;
             int end = value.length();
             while (end > 0 &&
