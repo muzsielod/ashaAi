@@ -8,15 +8,14 @@ PROGUARD_DIR="$TOOLS_DIR/proguard-7.8.2"
 BUILD_DIR="$ROOT_DIR/build"
 CLASSES_DIR="$BUILD_DIR/classes"
 PREVERIFY_DIR="$BUILD_DIR/preverified"
+JSR135_STUB_CLASSES="$BUILD_DIR/jsr135-api-classes"
+JSR135_STUB_JAR="$BUILD_DIR/jsr135-api-stubs.jar"
 DIST_DIR="$ROOT_DIR/dist"
 
 ECJ_VERSION="3.38.0"
 ECJ_JAR="$TOOLS_DIR/ecj-$ECJ_VERSION.jar"
 CLDC_JAR="$LIB_DIR/cldcapi11-2.0.4.jar"
 MIDP_JAR="$LIB_DIR/midpapi20-2.0.4.jar"
-JSR135_STUB_SOURCE="$ROOT_DIR/build-support/jsr135"
-JSR135_STUB_CLASSES="$BUILD_DIR/jsr135-api-classes"
-JSR135_STUB_JAR="$BUILD_DIR/jsr135-api-stubs.jar"
 PROGUARD_ZIP="$TOOLS_DIR/proguard-7.8.2.zip"
 PROGUARD_SCRIPT="$PROGUARD_DIR/bin/proguard.sh"
 
@@ -52,16 +51,20 @@ for file in "$ECJ_JAR" "$CLDC_JAR" "$MIDP_JAR"; do
 done
 test -x "$PROGUARD_SCRIPT" || { echo "ProGuard executable not found: $PROGUARD_SCRIPT" >&2; exit 1; }
 
-if ! jar tf "$MMAPI_JAR" | grep -q '^javax/microedition/media/Manager.class$'; then
-    echo "The selected MMAPI artifact does not contain javax.microedition.media.Manager." >&2
-    echo "Build stopped rather than compiling against an incorrect audio API." >&2
-    exit 1
-fi
-
 rm -rf "$BUILD_DIR"
-mkdir -p "$CLASSES_DIR" "$PREVERIFY_DIR"
+mkdir -p "$CLASSES_DIR" "$PREVERIFY_DIR" "$JSR135_STUB_CLASSES"
 
-API_CP="$CLDC_JAR:$MIDP_JAR:$MMAPI_JAR"
+# Compile the minimal JSR-135 declarations against CLDC only. They are a
+# compile-time API surface, not an implementation, and are never shipped.
+mapfile -t JSR135_SOURCES < <(find "$ROOT_DIR/build-support/jsr135" -name '*.java' -type f | sort)
+java -jar "$ECJ_JAR" -nowarn \
+    -source 1.3 -target 1.1 \
+    -bootclasspath "$CLDC_JAR" \
+    -classpath "$CLDC_JAR" \
+    -d "$JSR135_STUB_CLASSES" "${JSR135_SOURCES[@]}"
+jar cf "$JSR135_STUB_JAR" -C "$JSR135_STUB_CLASSES" .
+
+API_CP="$CLDC_JAR:$JSR135_STUB_JAR:$MIDP_JAR"
 mapfile -t SOURCES < <(find "$ROOT_DIR/src" -name '*.java' -type f | sort)
 if [ "${#SOURCES[@]}" -eq 0 ]; then
     echo "No Java sources found." >&2
@@ -114,13 +117,15 @@ if jar tf "$APP_JAR" | grep -q '^javax/microedition/media/'; then
     exit 1
 fi
 
-CLASS_INFO="$(javap -verbose -classpath "$APP_JAR" hu.ashaai.test.HardwareTestMidlet)"
-MAJOR="$(printf '%s\n' "$CLASS_INFO" | awk '/major version:/ {print $3; exit}')"
-MINOR="$(printf '%s\n' "$CLASS_INFO" | awk '/minor version:/ {print $3; exit}')"
-if [ "$MAJOR" != "45" ] || [ "$MINOR" != "3" ]; then
-    echo "Unexpected Java class version $MAJOR.$MINOR; expected CLDC-compatible 45.3." >&2
-    exit 1
-fi
+for class in hu.ashaai.test.HardwareTestMidlet hu.ashaai.test.AudioTestBridge; do
+    CLASS_INFO="$(javap -verbose -classpath "$APP_JAR" "$class")"
+    MAJOR="$(printf '%s\n' "$CLASS_INFO" | awk '/major version:/ {print $3; exit}')"
+    MINOR="$(printf '%s\n' "$CLASS_INFO" | awk '/minor version:/ {print $3; exit}')"
+    if [ "$MAJOR" != "45" ] || [ "$MINOR" != "3" ]; then
+        echo "Unexpected Java class version for $class: $MAJOR.$MINOR; expected 45.3." >&2
+        exit 1
+    fi
+done
 
 (
     cd "$DIST_DIR"
@@ -130,5 +135,5 @@ fi
 echo
 echo "Build succeeded:"
 ls -lh "$APP_JAR" "$APP_JAD" "$DIST_DIR/SHA256SUMS"
-echo "MIDlet class version: $MAJOR.$MINOR"
+echo "MIDlet class version: 45.3"
 echo "JAR size in JAD: $JAR_SIZE bytes"
