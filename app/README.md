@@ -1,47 +1,45 @@
-# AshaAI 0.6.0 — Gemini Q&A with experimental Hungarian speech
-
-This build keeps Gemini as the question-answer model and adds two usability changes: the API key is remembered locally on the handset, and generated answers are automatically spoken aloud.
+# AshaAI 0.6.1 — voice-only answers and remembered microphone consent
 
 ## Online questions
 
 - Hold SPACE while speaking Hungarian, then release to send the recording to Gemini.
 - Or choose Options → Online: ask by text for an open-ended typed question.
 - Gemini generates the answer; it is not selected from the offline FAQ.
-- The answer is shown on screen and then spoken through the phone speaker.
+- The response is spoken aloud. The generated answer text is not opened or displayed after playback.
 
 ## Speech output
 
-The app requests Hungarian MP3 speech from Google's unofficial Translate text-to-speech endpoint and plays the MP3 directly from memory. It does not write speech recordings or generated audio files to the phone.
+Hungarian MP3 speech is requested from Google's unofficial Translate text-to-speech endpoint and played directly from memory. It is not Gemini TTS. The endpoint may change, rate-limit, or stop working. If speech generation or playback fails, AshaAI reports the playback error instead of displaying the generated answer.
 
-This is an experimental, unofficial endpoint, not a supported Google TTS API. It may change, reject requests, or impose limits without notice. If speech generation or playback fails, the Gemini text answer is still displayed. This voice is not Gemini TTS and may sound different from the Gemini assistant voice.
+AshaAI does not enable Google's official billable Gemini TTS or Cloud TTS.
 
-Google's official Gemini TTS currently has no free usage allowance. Google Cloud Standard and WaveNet TTS have a published monthly free character allowance, but require Cloud Billing to be enabled and can charge after the allowance is exceeded. AshaAI does not call those paid/billable TTS APIs.
+## Remember the microphone permission
 
-## API key storage
+The MIDlet cannot change or bypass the phone's security decision. To stop the phone asking on every recording, change the app's own permission setting:
 
-When a key is entered, AshaAI saves it in a MIDP RecordStore belonging to the app on this phone. It is restored automatically the next time the app starts. The key is not embedded in the JAR, written to the source repository, or sent to the speech endpoint.
+1. Open the phone's Java app list and highlight **AshaAI**.
+2. Choose **Options → App. access → Data access → Multimedia rec.**
+3. Select **Ask first time only** (or the equivalent wording on the installed firmware), then save.
 
-**Important:** Series 40 MIDP RecordStore storage is local app storage, not an encrypted credential vault. Anyone with sufficient access to the handset/app data may be able to extract it. Use Options → Forget saved Gemini key to delete the saved key from the app. Exiting the MIDlet clears the in-memory copy but preserves the local saved copy.
+The phone's permission policy determines which modes are available. MIDP distinguishes a blanket permission, which remains valid until the app is uninstalled or the permission is changed, from a one-shot permission that prompts on every protected call. If the phone does not offer "Ask first time only", the app cannot force it; the current firmware/security domain may only allow repeated prompts. See the [MIDP permission model](https://docs.oracle.com/javame/config/cldc/ref-impl/midp2.0/jsr118/javax/microedition/midlet/doc-files/Authorization.html) and the [Nokia Series 40 app-access guidance](https://estatico.euskaltel.com/2017-10/35189701_cast_0.pdf).
 
-## Microphone and compatibility
+AshaAI includes Options → Microphone permission help with these steps.
 
-- Options → Check microphone formats queries the Nokia's Java ME capture MIME types.
-- The audio route reports the actual captured MIME type before upload.
-- Recording is limited to 5 seconds and 180 KiB. Audio stays in memory and is not saved as a local file.
-- If the Nokia only captures AMR, direct Gemini audio compatibility is still unresolved; this build does not falsely relabel or automatically convert AMR.
-- Google Cloud Speech-to-Text is not enabled because its free allowance requires linked Cloud Billing.
+## API key
+
+The Gemini API key is saved in the MIDP RecordStore on this phone and restored automatically. It is not embedded in the JAR or sent to the speech endpoint. This local storage is not encrypted. Use Options → Forget saved Gemini key to delete it.
+
+## Audio capture and privacy
+
+- Hold SPACE to record; release to send.
+- Recording is limited to 5 seconds and 180 KiB.
+- Audio is kept in memory and is not written as a local file.
+- The center Select key is not intercepted. Native left Options and right Exit softkeys are preserved.
 
 ## Offline mode
 
-Options → Offline: ask by text, greeting, joke, and riddle continue to use the bundled Piper Anna phrase clips. Those phrases work offline; arbitrary Gemini-generated answers require the online speech endpoint.
+Options → Offline: ask by text, greeting, joke, and riddle continue to use bundled Piper Anna phrase clips. Arbitrary Gemini answers require the network speech endpoint.
 
-## Controls
+## Physical handset validation
 
-- Hold SPACE to record; release to send.
-- The center Select key is not intercepted.
-- Native left Options and right Exit softkeys are preserved.
-- Target: CLDC 1.1 / MIDP 2.0 with the handset's JSR-135 implementation.
-
-## Physical handset validation still required
-
-The CI build verifies compilation, CLDC class version, JAR structure, and bundled assets. It cannot verify the Nokia's TLS connection to the Translate endpoint, HTTP behavior, MP3 playback of downloaded audio, or RecordStore persistence. Those require testing on the actual Asha 210.
+CI verifies source compilation, CLDC class version, JAR structure, and bundled assets. Actual Nokia testing is still required for microphone permission behavior, HTTPS connectivity, and MP3 playback.
