@@ -236,12 +236,16 @@ public final class AshaAIMidlet extends MIDlet
         }
 
         private boolean isAskKey(int keyCode) {
+            // On Nokia Series 40 the physical center/select key is commonly
+            // reported as -5. It is not necessarily the numeric 5 key.
+            if (keyCode == -5) return true;
+            if (keyCode == KEY_NUM5 || keyCode == FIRE) return true;
             try {
-                if (getGameAction(keyCode) == FIRE) return true;
+                return getGameAction(keyCode) == FIRE;
             } catch (IllegalArgumentException ignored) {
                 // Some Series 40 key codes are not mapped to game actions.
+                return false;
             }
-            return keyCode == KEY_NUM5 || keyCode == FIRE;
         }
 
         protected void paint(Graphics g) {

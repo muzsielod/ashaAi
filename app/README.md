@@ -6,7 +6,8 @@ This is a personal real-device test build for the Nokia Asha 210. It calls Gemin
 
 - The main screen has a large central ASK button.
 - The **left softkey** is the native MIDP **Options** command. Pressing it opens the AshaAI Options list.
-- The **center/select key** is the separate MIDP Canvas FIRE game action: hold to record a question; release to send it to Gemini.
+- The **center/select key** is used as push-to-talk: hold to record a question; release to send it to Gemini.
+- The center key handler explicitly recognizes Nokia Series 40 key code `-5` (Select), the MIDP `FIRE` action, and numeric `5` as fallbacks.
 - The **right softkey** is the native MIDP **Exit** command.
 - The left/right softkeys are assigned through standard `Displayable.addCommand()` and `CommandListener` handling. No raw softkey key codes are used. This preserves the handset's original native softkey behavior.
 - Recording automatically stops after five seconds, even if the center key remains held.
@@ -41,7 +42,7 @@ This direct-to-Gemini route is for personal proof-of-life testing only. Although
 3. Press the **left softkey (Options)** and choose Set Gemini API key. Enter the key in the password field.
 4. To paste instead, choose Paste key, then use the handset's own Paste command in the text editor. Choose Use key when finished. Hide key switches masking back on.
 5. Choose Test Gemini from Options. A successful result should show Gemini HTTPS and API key OK.
-6. Return to the main screen. Hold the **center/select key** while speaking, then release it to submit your question. The left softkey opens Options; it does not start recording.
+6. Return to the main screen. Hold the **center/select key** while speaking, then release it to submit your question.
 
 Do not paste the key into chat, GitHub source, or any public issue.
 
