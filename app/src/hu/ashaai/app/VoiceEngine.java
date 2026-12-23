@@ -19,6 +19,7 @@ public final class VoiceEngine {
     private static final String API_BASE =
         "https://generativelanguage.googleapis.com/v1beta/models/";
     private static final String TEXT_MODEL = "gemini-3.8-flash";
+    private static final String FALLBACK_TEXT_MODEL = "gemini-3.5-flash-lite";
     private static final String TTS_MODEL = "gemini-3.8-flash-tts";
     private static final int MAX_HTTP_BYTES = 700 * 1024;
     private static final int MAX_ERROR_BYTES = 8 * 1024;
@@ -66,7 +67,7 @@ public final class VoiceEngine {
                     connection.setRequestMethod(HttpConnection.GET);
                     connection.setRequestProperty("x-goog-api-key", key);
                     connection.setRequestProperty("User-Agent",
-                        "AshaAI-JavaME/0.1.8 Nokia-Asha-210");
+                        "AshaAI-JavaME/0.1.9 Nokia-Asha-210");
                     int code = connection.getResponseCode();
                     if (code == HttpConnection.HTTP_OK) {
                         status("READY", "Gemini HTTPS and API key OK");
@@ -188,7 +189,25 @@ public final class VoiceEngine {
 
                     status("THINKING", "Sending " + mime + " audio (" +
                         audio.length + " bytes) to Gemini");
-                    String answer = requestAnswer(key, audio, mime);
+                    String answer;
+                    try {
+                        answer = requestAnswer(key, audio, mime, TEXT_MODEL);
+                    } catch (Exception primaryError) {
+                        if (!isHttp503(primaryError)) throw primaryError;
+
+                        status("THINKING",
+                            "Gemini 3.8 is unavailable; trying Flash-Lite");
+                        try {
+                            answer = requestAnswer(
+                                key, audio, mime, FALLBACK_TEXT_MODEL);
+                        } catch (Exception fallbackError) {
+                            throw new Exception(
+                                "Both Gemini answer models are unavailable. " +
+                                "3.8 Flash: " + shorten(primaryError.getMessage(), 180) +
+                                " | 3.5 Flash-Lite: " +
+                                shorten(fallbackError.getMessage(), 180));
+                        }
+                    }
                     status("THINKING", "Preparing spoken answer");
                     byte[] spoken = requestSpeech(key, answer);
                     playAudio(spoken, "audio/wav");
@@ -231,8 +250,8 @@ public final class VoiceEngine {
         return audio;
     }
 
-    private String requestAnswer(String key, byte[] audio, String mime)
-            throws Exception {
+    private String requestAnswer(String key, byte[] audio, String mime,
+            String model) throws Exception {
         String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child. " +
             "Listen to the attached Hungarian audio question. Answer in Hungarian, " +
             "using simple words and at most two short sentences. Be warm, accurate " +
@@ -249,7 +268,7 @@ public final class VoiceEngine {
         body.append("\"generationConfig\":{\"maxOutputTokens\":100,");
         body.append("\"temperature\":0.4}}");
 
-        String response = postGemini(key, TEXT_MODEL, body.toString());
+        String response = postGemini(key, model, body.toString());
         int content = response.indexOf("\"content\"");
         int parts = content < 0 ? 0 : response.indexOf("\"parts\"", content);
         String answer = jsonStringValue(response, "text", parts < 0 ? 0 : parts);
@@ -298,6 +317,17 @@ public final class VoiceEngine {
             message.indexOf("Gemini HTTP 504") >= 0;
     }
 
+    private boolean isHttp503(Exception error) {
+        String message = error.getMessage();
+        return message != null && message.indexOf("Gemini HTTP 503") >= 0;
+    }
+
+    private String shorten(String value, int maximum) {
+        if (value == null) return "no details";
+        if (value.length() <= maximum) return value;
+        return value.substring(0, maximum) + "...";
+    }
+
     private String postGeminiOnce(String key, String model, String json)
             throws Exception {
         HttpConnection connection = null;
@@ -312,7 +342,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.1.8 Nokia-Asha-210");
+                "AshaAI-JavaME/0.1.9 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();

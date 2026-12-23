@@ -7,16 +7,20 @@ This is a personal real-device test build for the Nokia Asha 210. It calls Gemin
 - The main screen has a large central ASK indicator.
 - **Left softkey: Options.** It remains the native MIDP SCREEN command, shown by the phone on the left side.
 - **Right softkey: Exit.** It remains the native MIDP EXIT command, shown by the phone on the right side.
-- **Keyboard spacebar: push-to-talk.** Hold SPACE while speaking; release SPACE to submit the recording.
-- The center navigation/select key is not used as a recording trigger. The Facebook and camera shortcut keys are not used.
-- Do not press the center navigation key to open Options. Options is on the left softkey, as in the original working layout.
-- Recording automatically stops after five seconds, even if SPACE remains held.
+- **Center Select key: push-to-talk.** Hold the center navigation/select button while speaking; release it to send. The app explicitly accepts Series 40 key code -5 and MIDP FIRE.
+- **QWERTY spacebar: fallback push-to-talk.** The spacebar remains enabled because it was confirmed to work on the handset during earlier tests.
+- The Facebook and camera shortcut buttons are not used.
+- Recording automatically stops after five seconds, even if a trigger remains held.
 - The Options menu contains Set Gemini API key, Test Gemini, and Say hello.
 - Errors open a persistent alert. HTTP failures include Google's JSON error message when the handset's Java ME HTTP implementation makes the response body available.
 
 ## Gemini availability and retry
 
-Gemini HTTP 408, 429, 500, 502, 503 and 504 responses are treated as transient. Each request is attempted up to three times, with 1-second and 2-second delays between attempts. Other errors, such as 400 or 401, are not retried. The retry behavior is bounded.
+Gemini HTTP 408, 429, 500, 502, 503 and 504 responses are treated as transient. Each model is attempted up to three times, with 1-second and 2-second delays between attempts.
+
+For question answering, AshaAI first uses `gemini-3.8-flash`. If that model still returns HTTP 503 after all three attempts, the app automatically falls back to `gemini-3.5-flash-lite`, which accepts audio input and returns text. The existing `gemini-3.8-flash-tts` model is still used to speak the answer. If both answering models return 503, the app displays the errors for both models.
+
+This fallback is not a guarantee of availability: Google may also overload the fallback model. It avoids repeatedly sending the same question only to the 3.8 model when its serving capacity is unavailable.
 
 ## What it does
 
@@ -24,7 +28,7 @@ Gemini HTTP 408, 429, 500, 502, 503 and 504 responses are treated as transient. 
 - Paste key clears the key field and switches it temporarily to normal text mode so the handset's own text editor can offer its Paste action, if supported by the phone firmware. The pasted key is visible in this mode. Hide key restores password masking.
 - Test Gemini performs an authenticated GET to the TTS model resource. This tests the same Google HTTPS host and checks the key/model access.
 - Say hello requests a short Hungarian greeting from gemini-3.8-flash-tts, downloads the WAV data, and plays it through JSR-135.
-- Push-to-talk recording captures up to five seconds and sends the bytes to gemini-3.8-flash as inline audio, then speaks the short Hungarian response using the TTS model.
+- Push-to-talk recording captures up to five seconds and sends the bytes to the answer model as inline audio, then speaks the short Hungarian response using the TTS model.
 - No transcript is displayed and no audio is written to persistent storage.
 
 ## Error details
@@ -46,13 +50,14 @@ This direct-to-Gemini route is for personal proof-of-life testing only. Although
 3. Press the **left softkey (Options)** and choose Set Gemini API key. Enter the key in the password field.
 4. To paste instead, choose Paste key, then use the handset's own Paste command in the text editor. Choose Use key when finished. Hide key switches masking back on.
 5. Choose Test Gemini from Options. A successful result should show Gemini HTTPS and API key OK.
-6. Return to the main screen. Hold the **physical QWERTY spacebar** while speaking, then release it to submit your question. Options stays on the left softkey, Exit stays on the right softkey.
+6. On the main screen, hold the center Select key while speaking, then release it. The physical QWERTY spacebar remains available as an alternative trigger.
 
 Do not paste the key into chat, GitHub source, or any public issue.
 
 ## Models and audio
 
-- Speech understanding: gemini-3.8-flash (input audio).
+- Primary speech understanding: gemini-3.8-flash (audio input).
+- Fallback speech understanding after repeated HTTP 503: gemini-3.5-flash-lite (audio input, text output).
 - Speech output: gemini-3.8-flash-tts (complete WAV by default, 16-bit PCM, 24 kHz, mono).
 - The actual microphone codec still needs to be checked against the handset's recorded MIME type. If the codec is not one of Gemini's supported input formats, the question path may require on-device or gateway-side conversion.
 

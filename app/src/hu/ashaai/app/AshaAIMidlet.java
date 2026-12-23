@@ -16,8 +16,8 @@ import javax.microedition.midlet.MIDlet;
 
 /**
  * Voice-first AshaAI interface for Nokia Asha 210.
- * The physical keyboard spacebar is used as push-to-talk: press to record,
- * release to send. The API key remains in memory only.
+ * The phone's center Select key and the keyboard spacebar can be used
+ * as push-to-talk triggers. The API key remains in memory only.
  */
 public final class AshaAIMidlet extends MIDlet
         implements CommandListener, AppStatusListener {
@@ -236,10 +236,14 @@ public final class AshaAIMidlet extends MIDlet
         }
 
         private boolean isAskKey(int keyCode) {
-            // The physical QWERTY spacebar is the confirmed working trigger.
-            // Do not infer the trigger from the navigation-pad FIRE action:
-            // that action is not delivered consistently by this handset.
-            return keyCode == ' ';
+            // Accept the physical center Select key (Series 40 -5 / MIDP FIRE)
+            // and keep the confirmed-working QWERTY spacebar as a fallback.
+            if (keyCode == ' ' || keyCode == -5 || keyCode == FIRE) return true;
+            try {
+                return getGameAction(keyCode) == FIRE;
+            } catch (IllegalArgumentException ignored) {
+                return false;
+            }
         }
 
         protected void paint(Graphics g) {
@@ -290,8 +294,8 @@ public final class AshaAIMidlet extends MIDlet
             g.setColor(35, 48, 62);
             g.setFont(font);
             String hint = "RECORDING".equals(state)
-                ? "Release SPACE to send"
-                : "Hold SPACE to talk";
+                ? "Release key to send"
+                : "Hold Select or SPACE to talk";
             hint = fitText(hint, width - 12);
             g.drawString(hint, cx - font.stringWidth(hint) / 2,
                 cy + diameter / 2 + 9, Graphics.TOP | Graphics.LEFT);
