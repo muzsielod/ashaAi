@@ -1,0 +1,10 @@
+Manifest-Version: 1.0
+MIDlet-Name: AshaAI
+MIDlet-Version: 0.1.0
+MIDlet-Vendor: AshaAI
+MIDlet-1: AshaAI,,hu.ashaai.app.AshaAIMidlet
+MIDlet-Description: Voice-first Hungarian AI assistant
+MicroEdition-Configuration: CLDC-1.1
+MicroEdition-Profile: MIDP-2.0
+MIDlet-Permissions-Opt: javax.microedition.io.Connector.http, javax.microedition.io.Connector.https, javax.microedition.media.control.RecordControl
+

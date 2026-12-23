@@ -1,0 +1,42 @@
+name: Build AshaAI app
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "test-app/build-support/jsr135/**"
+      - ".github/workflows/build-ashaai-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build and verify AshaAI
+        run: bash ./app/build.sh
+
+      - name: Publish AshaAI JAR and JAD
+        uses: actions/upload-artifact@v4
+        with:
+          name: AshaAI-App
+          path: |
+            app/dist/AshaAI.jar
+            app/dist/AshaAI.jad
+            app/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
