@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOLS_DIR="$ROOT_DIR/.build-tools"
+LIB_DIR="$TOOLS_DIR/lib"
+PROGUARD_DIR="$TOOLS_DIR/proguard-7.8.2"
+BUILD_DIR="$ROOT_DIR/build"
+CLASSES_DIR="$BUILD_DIR/classes"
+PREVERIFY_DIR="$BUILD_DIR/preverified"
+DIST_DIR="$ROOT_DIR/dist"
+
+ECJ_VERSION="3.38.0"
+ECJ_JAR="$TOOLS_DIR/ecj-$ECJ_VERSION.jar"
+CLDC_JAR="$LIB_DIR/cldcapi11-2.0.4.jar"
+MIDP_JAR="$LIB_DIR/midpapi20-2.0.4.jar"
+MMAPI_JAR="$LIB_DIR/microemu-jsr-135-2.0.4.jar"
+PROGUARD_ZIP="$TOOLS_DIR/proguard-7.8.2.zip"
+PROGUARD_SCRIPT="$PROGUARD_DIR/bin/proguard.sh"
+
+MAVEN="https://repo.maven.apache.org/maven2"
+PROGUARD_URL="https://github.com/Guardsquare/proguard/releases/download/v7.8.2/proguard-7.8.2.zip"
+
+mkdir -p "$TOOLS_DIR" "$LIB_DIR" "$DIST_DIR"
+
+download() {
+    local url="$1"
+    local destination="$2"
+    if [ ! -s "$destination" ]; then
+        echo "Downloading $(basename "$destination")"
+        curl --fail --location --retry 3 --silent --show-error "$url" -o "$destination.tmp"
+        mv "$destination.tmp" "$destination"
+    fi
+}
+
+echo "== AshaAI Hardware Test build =="
+echo "Java: $(java -version 2>&1 | head -n 1)"
+
+download "$MAVEN/org/eclipse/jdt/ecj/$ECJ_VERSION/ecj-$ECJ_VERSION.jar" "$ECJ_JAR"
+download "$MAVEN/org/microemu/cldcapi11/2.0.4/cldcapi11-2.0.4.jar" "$CLDC_JAR"
+download "$MAVEN/org/microemu/midpapi20/2.0.4/midpapi20-2.0.4.jar" "$MIDP_JAR"
+download "$MAVEN/org/microemu/microemu-jsr-135/2.0.4/microemu-jsr-135-2.0.4.jar" "$MMAPI_JAR"
+download "$PROGUARD_URL" "$PROGUARD_ZIP"
+
+if [ ! -x "$PROGUARD_SCRIPT" ]; then
+    unzip -q -o "$PROGUARD_ZIP" -d "$TOOLS_DIR"
+fi
+
+for file in "$ECJ_JAR" "$CLDC_JAR" "$MIDP_JAR" "$MMAPI_JAR"; do
+    test -s "$file" || { echo "Missing or empty dependency: $file" >&2; exit 1; }
+done
+test -x "$PROGUARD_SCRIPT" || { echo "ProGuard executable not found: $PROGUARD_SCRIPT" >&2; exit 1; }
+
+if ! jar tf "$MMAPI_JAR" | grep -q '^javax/microedition/media/Manager.class$'; then
+    echo "The selected MMAPI artifact does not contain javax.microedition.media.Manager." >&2
+    echo "Build stopped rather than compiling against an incorrect audio API." >&2
+    exit 1
+fi
+
+rm -rf "$BUILD_DIR"
+mkdir -p "$CLASSES_DIR" "$PREVERIFY_DIR"
+
+API_CP="$CLDC_JAR:$MIDP_JAR:$MMAPI_JAR"
+mapfile -t SOURCES < <(find "$ROOT_DIR/src" -name '*.java' -type f | sort)
+if [ "${#SOURCES[@]}" -eq 0 ]; then
+    echo "No Java sources found." >&2
+    exit 1
+fi
+
+echo "== Compile for CLDC 1.1 / MIDP 2.0 =="
+java -jar "$ECJ_JAR" -nowarn \
+    -source 1.3 -target 1.1 \
+    -bootclasspath "$API_CP" \
+    -classpath "$API_CP" \
+    -d "$CLASSES_DIR" "${SOURCES[@]}"
+
+echo "== CLDC preverification =="
+jar cf "$BUILD_DIR/unverified.jar" -C "$CLASSES_DIR" .
+"$PROGUARD_SCRIPT" \
+    -injars "$BUILD_DIR/unverified.jar" \
+    -outjars "$BUILD_DIR/preverified.jar" \
+    -libraryjars "$CLDC_JAR" \
+    -libraryjars "$MIDP_JAR" \
+    -libraryjars "$MMAPI_JAR" \
+    -microedition \
+    -dontshrink \
+    -dontoptimize \
+    -dontobfuscate \
+    -dontwarn \
+    -keep 'class hu.ashaai.test.** { *; }'
+
+echo "== Package JAR and JAD =="
+(
+    cd "$PREVERIFY_DIR"
+    jar xf "$BUILD_DIR/preverified.jar"
+)
+rm -f "$PREVERIFY_DIR/META-INF/MANIFEST.MF"
+rmdir "$PREVERIFY_DIR/META-INF" 2>/dev/null || true
+
+APP_JAR="$DIST_DIR/AshaAI-Hardware-Test.jar"
+APP_JAD="$DIST_DIR/AshaAI-Hardware-Test.jad"
+jar cfm "$APP_JAR" "$ROOT_DIR/MANIFEST.MF" -C "$PREVERIFY_DIR" .
+
+JAR_SIZE="$(wc -c < "$APP_JAR" | tr -d '[:space:]')"
+sed "s/@@JAR_SIZE@@/$JAR_SIZE/g" "$ROOT_DIR/application.jad" > "$APP_JAD"
+
+echo "== Validate package =="
+unzip -tqq "$APP_JAR"
+grep -q "^MIDlet-Jar-Size: $JAR_SIZE$" "$APP_JAD"
+grep -q '^MIDlet-Jar-URL: AshaAI-Hardware-Test.jar$' "$APP_JAD"
+if jar tf "$APP_JAR" | grep -q '^javax/microedition/media/'; then
+    echo "Unexpected MMAPI classes packaged in the MIDlet. The device must provide JSR-135." >&2
+    exit 1
+fi
+
+CLASS_INFO="$(javap -verbose -classpath "$APP_JAR" hu.ashaai.test.HardwareTestMidlet)"
+MAJOR="$(printf '%s\n' "$CLASS_INFO" | awk '/major version:/ {print $3; exit}')"
+MINOR="$(printf '%s\n' "$CLASS_INFO" | awk '/minor version:/ {print $3; exit}')"
+if [ "$MAJOR" != "45" ] || [ "$MINOR" != "3" ]; then
+    echo "Unexpected Java class version $MAJOR.$MINOR; expected CLDC-compatible 45.3." >&2
+    exit 1
+fi
+
+(
+    cd "$DIST_DIR"
+    sha256sum AshaAI-Hardware-Test.jar AshaAI-Hardware-Test.jad > SHA256SUMS
+)
+
+echo
+echo "Build succeeded:"
+ls -lh "$APP_JAR" "$APP_JAD" "$DIST_DIR/SHA256SUMS"
+echo "MIDlet class version: $MAJOR.$MINOR"
+echo "JAR size in JAD: $JAR_SIZE bytes"
