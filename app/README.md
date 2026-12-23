@@ -4,15 +4,14 @@ This is a personal real-device test build for the Nokia Asha 210. It calls Gemin
 
 ## Main screen and controls
 
-- The main screen has a large central ASK button.
-- The **left softkey** is the native MIDP **Options** command.
-- The **center/select key** is intended as push-to-talk: hold to record; release to send.
-- The **right softkey** is the native MIDP **Exit** command.
-- The app includes **Test key codes** under Options. It displays the key-down and key-up values received by the MIDlet. Compare the center navigation key with the QWERTY spacebar; diagnostic mode does not start recording.
-- The space character is explicitly excluded from the push-to-talk trigger so typing a space cannot accidentally start recording.
-- The center/select handler currently recognizes Series 40 key code -5, MIDP FIRE, and numeric 5. The diagnostic screen is included to confirm which event the handset actually sends.
-- Recording automatically stops after five seconds, even if the center key remains held.
-- The Options menu contains Set Gemini API key, Test Gemini, Say hello, and Test key codes.
+- The main screen has a large central ASK indicator.
+- **Left softkey: Options.** It remains the native MIDP SCREEN command, shown by the phone on the left side.
+- **Right softkey: Exit.** It remains the native MIDP EXIT command, shown by the phone on the right side.
+- **Keyboard spacebar: push-to-talk.** Hold SPACE while speaking; release SPACE to submit the recording.
+- The center navigation/select key is not used as a recording trigger. The Facebook and camera shortcut keys are not used.
+- Do not press the center navigation key to open Options. Options is on the left softkey, as in the original working layout.
+- Recording automatically stops after five seconds, even if SPACE remains held.
+- The Options menu contains Set Gemini API key, Test Gemini, and Say hello.
 - Errors open a persistent alert. HTTP failures include Google's JSON error message when the handset's Java ME HTTP implementation makes the response body available.
 
 ## Gemini availability and retry
@@ -44,11 +43,10 @@ This direct-to-Gemini route is for personal proof-of-life testing only. Although
 
 1. Create a Gemini API key in Google AI Studio.
 2. Install and launch AshaAI.
-3. Press the left softkey (Options) and choose Set Gemini API key. Enter the key in the password field.
+3. Press the **left softkey (Options)** and choose Set Gemini API key. Enter the key in the password field.
 4. To paste instead, choose Paste key, then use the handset's own Paste command in the text editor. Choose Use key when finished. Hide key switches masking back on.
 5. Choose Test Gemini from Options. A successful result should show Gemini HTTPS and API key OK.
-6. For keypad diagnosis, open Options > Test key codes. Press and release the center navigation key, then the spacebar. Compare the DOWN and UP code values. Use Options again and select End key test to leave diagnostic mode.
-7. For voice questions, return to normal mode, hold the working center/select key while speaking, then release it to submit your question.
+6. Return to the main screen. Hold the **physical QWERTY spacebar** while speaking, then release it to submit your question. Options stays on the left softkey, Exit stays on the right softkey.
 
 Do not paste the key into chat, GitHub source, or any public issue.
 

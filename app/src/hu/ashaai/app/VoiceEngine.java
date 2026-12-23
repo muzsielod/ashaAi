@@ -66,7 +66,7 @@ public final class VoiceEngine {
                     connection.setRequestMethod(HttpConnection.GET);
                     connection.setRequestProperty("x-goog-api-key", key);
                     connection.setRequestProperty("User-Agent",
-                        "AshaAI-JavaME/0.1.7 Nokia-Asha-210");
+                        "AshaAI-JavaME/0.1.8 Nokia-Asha-210");
                     int code = connection.getResponseCode();
                     if (code == HttpConnection.HTTP_OK) {
                         status("READY", "Gemini HTTPS and API key OK");
@@ -312,7 +312,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.1.7 Nokia-Asha-210");
+                "AshaAI-JavaME/0.1.8 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();

@@ -16,7 +16,7 @@ import javax.microedition.midlet.MIDlet;
 
 /**
  * Voice-first AshaAI interface for Nokia Asha 210.
- * The center/select key is used as push-to-talk: press to record,
+ * The physical keyboard spacebar is used as push-to-talk: press to record,
  * release to send. The API key remains in memory only.
  */
 public final class AshaAIMidlet extends MIDlet
@@ -102,8 +102,6 @@ public final class AshaAIMidlet extends MIDlet
                     engine.testGeminiConnection();
                 } else if (selected == 2) {
                     engine.sayHello();
-                } else if (selected == 3) {
-                    canvas.setKeyDiagnostic(true);
                 }
             } else if (command == backCommand) {
                 optionsList = null;
@@ -139,8 +137,6 @@ public final class AshaAIMidlet extends MIDlet
         optionsList.append("Set Gemini API key", null);
         optionsList.append("Test Gemini", null);
         optionsList.append("Say hello", null);
-        optionsList.append(canvas.isKeyDiagnostic()
-            ? "End key test" : "Test key codes", null);
         optionsList.addCommand(backCommand);
         optionsList.setCommandListener(this);
         Display.getDisplay(this).setCurrent(optionsList);
@@ -218,28 +214,6 @@ public final class AshaAIMidlet extends MIDlet
         private final Font buttonFont =
             Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE);
         private boolean askKeyDown;
-        private boolean keyDiagnostic;
-        private String keyDownInfo = "not received";
-        private String keyUpInfo = "not received";
-
-        boolean isKeyDiagnostic() {
-            return keyDiagnostic;
-        }
-
-        void setKeyDiagnostic(boolean enabled) {
-            keyDiagnostic = enabled;
-            askKeyDown = false;
-            if (enabled) {
-                keyDownInfo = "not received";
-                keyUpInfo = "not received";
-                state = "KEY TEST";
-                detail = "Press the center navigation key";
-            } else {
-                state = "READY";
-                detail = "Hold center key to talk";
-            }
-            repaint();
-        }
 
         void setState(String nextState, String nextDetail) {
             state = nextState == null ? "READY" : nextState;
@@ -248,11 +222,6 @@ public final class AshaAIMidlet extends MIDlet
         }
 
         protected void keyPressed(int keyCode) {
-            if (keyDiagnostic) {
-                keyDownInfo = describeKey(keyCode);
-                repaint();
-                return;
-            }
             if (isAskKey(keyCode) && !askKeyDown) {
                 askKeyDown = true;
                 if (engine != null) engine.startRecording();
@@ -260,11 +229,6 @@ public final class AshaAIMidlet extends MIDlet
         }
 
         protected void keyReleased(int keyCode) {
-            if (keyDiagnostic) {
-                keyUpInfo = describeKey(keyCode);
-                repaint();
-                return;
-            }
             if (isAskKey(keyCode) && askKeyDown) {
                 askKeyDown = false;
                 if (engine != null) engine.stopAndAsk();
@@ -272,28 +236,10 @@ public final class AshaAIMidlet extends MIDlet
         }
 
         private boolean isAskKey(int keyCode) {
-            // The Asha 210 keyboard spacebar can also be mapped to FIRE.
-            // Never let typing a space start a recording.
-            if (keyCode == ' ') return false;
-            if (keyCode == -5 || keyCode == KEY_NUM5) return true;
-            try {
-                return getGameAction(keyCode) == FIRE;
-            } catch (IllegalArgumentException ignored) {
-                return false;
-            }
-        }
-
-        private String describeKey(int keyCode) {
-            String action = "none";
-            try {
-                int value = getGameAction(keyCode);
-                if (value == FIRE) action = "FIRE";
-                else if (value == UP) action = "UP";
-                else if (value == DOWN) action = "DOWN";
-                else if (value == LEFT) action = "LEFT";
-                else if (value == RIGHT) action = "RIGHT";
-            } catch (IllegalArgumentException ignored) { }
-            return keyCode + " / " + action;
+            // The physical QWERTY spacebar is the confirmed working trigger.
+            // Do not infer the trigger from the navigation-pad FIRE action:
+            // that action is not delivered consistently by this handset.
+            return keyCode == ' ';
         }
 
         protected void paint(Graphics g) {
@@ -343,33 +289,19 @@ public final class AshaAIMidlet extends MIDlet
 
             g.setColor(35, 48, 62);
             g.setFont(font);
-            String hint;
-            if (keyDiagnostic) {
-                hint = "Press center key, then space for comparison";
-            } else {
-                hint = "RECORDING".equals(state)
-                    ? "Release center key to send"
-                    : "Hold center key to talk";
-            }
+            String hint = "RECORDING".equals(state)
+                ? "Release SPACE to send"
+                : "Hold SPACE to talk";
             hint = fitText(hint, width - 12);
             g.drawString(hint, cx - font.stringWidth(hint) / 2,
                 cy + diameter / 2 + 9, Graphics.TOP | Graphics.LEFT);
 
-            if (keyDiagnostic) {
-                String down = fitText("DOWN: " + keyDownInfo, width - 12);
-                String up = fitText("UP: " + keyUpInfo, width - 12);
-                g.drawString(down, 5, height - font.getHeight() * 3 - 7,
-                    Graphics.TOP | Graphics.LEFT);
-                g.drawString(up, 5, height - font.getHeight() * 2 - 5,
-                    Graphics.TOP | Graphics.LEFT);
-            } else {
-                String diagnostic = fitText(detail, width - 12);
-                if (diagnostic.length() > 0) {
-                    int detailY = height - font.getHeight() * 2 - 7;
-                    g.drawString(diagnostic,
-                        cx - font.stringWidth(diagnostic) / 2,
-                        detailY, Graphics.TOP | Graphics.LEFT);
-                }
+            String diagnostic = fitText(detail, width - 12);
+            if (diagnostic.length() > 0) {
+                int detailY = height - font.getHeight() * 2 - 7;
+                g.drawString(diagnostic,
+                    cx - font.stringWidth(diagnostic) / 2,
+                    detailY, Graphics.TOP | Graphics.LEFT);
             }
 
             g.setFont(font);
