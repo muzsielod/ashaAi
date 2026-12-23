@@ -322,7 +322,7 @@ public final class VoiceEngine {
         pos = json.indexOf(':', pos + marker.length());
         if (pos < 0) return null;
         pos++;
-        while (pos < json.length() && Character.isWhitespace(json.charAt(pos))) pos++;
+        while (pos < json.length() && isJsonWhitespace(json.charAt(pos))) pos++;
         if (pos >= json.length() || json.charAt(pos) != '"') return null;
         pos++;
 
@@ -358,6 +358,11 @@ public final class VoiceEngine {
             }
         }
         return null;
+    }
+
+    private boolean isJsonWhitespace(char value) {
+        return value == ' ' || value == '\\t' ||
+            value == '\\r' || value == '\\n';
     }
 
     private String jsonEscape(String value) {
