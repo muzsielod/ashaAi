@@ -110,3 +110,27 @@ This proves that the handset's Java ME HTTPS stack can complete a TLS/HTTP excha
 The next diagnostic build adds the actual Gemini API hostname, `generativelanguage.googleapis.com`, using the unauthenticated `/v1beta/models` path. It deliberately sends no API key. An API-level HTTP response such as 401 or 403 counts as a successful TLS test; it is not an API functionality test. A successful request to `www.google.com` alone does not establish compatibility with the Gemini API host.
 
 Do not upload recordings or send credentials until the production endpoint has passed a direct HTTPS test. Plain HTTP remains unacceptable for audio or authentication traffic.
+
+
+## Follow-up host-specific HTTPS result (2026-12-23)
+
+The user reports the following from the 0.1.5 four-host diagnostic:
+
+| Host | Result | Interpretation |
+|---|---|---|
+| `https://generativelanguage.googleapis.com/v1beta/models` | HTTP **403** | A real HTTP response was received, so TLS and HTTP completed successfully for the Gemini API hostname. The status alone does not establish the precise authorization/configuration reason. No API key was sent. |
+| `https://www.cloudflare.com/` | `java.io.IOException: 60 - Error in HTTP operation` during TLS/HTTP handshake | The MIDlet did not receive an HTTP response from this hostname. This is a hostname-specific failure; it does not prove that a separate Cloudflare Worker hostname fails the same way. |
+
+### AshaAI Worker TLS probe
+
+A minimal public Cloudflare Worker named `ashaai-tls-check` has been deployed to:
+
+`https://ashaai-tls-check.muzsielod.workers.dev/health`
+
+The probe accepts only GET and HEAD and returns a fixed JSON health response. It has no secrets, does not call external services, does not receive audio, and Worker observability is disabled. The endpoint exists specifically to test whether the Asha 210's Java ME HTTPS stack can connect to an actual `workers.dev` hostname.
+
+Cloudflare documents that requests to `workers.dev` are subject to Browser Integrity Check, and that some default library User-Agent values can be blocked before the Worker executes. Therefore the next diagnostic build sends a descriptive User-Agent identifying the MIDlet. This does not bypass TLS or security validation; it makes the request identifiable to the HTTP-layer check.
+
+The 0.1.6 diagnostic adds the exact Worker health URL as a fifth HTTPS host. A 200 response confirms successful TLS/HTTP to the Worker hostname. An HTTP-layer denial such as 403 or 1010 also proves that TLS completed, but would require a separate request-policy fix. Error 60 before an HTTP status would mean this hostname also fails at the transport/handshake stage.
+
+Do not send real audio or credentials until the exact production gateway URL has passed an HTTPS test. Plain HTTP remains unacceptable for audio or authentication traffic.

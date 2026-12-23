@@ -19,7 +19,7 @@ Open the repository's **Actions** tab, choose **Build AshaAI Hardware Test**, op
 - **Start recording / Stop recording:** requests `capture://audio` through JSR-135 and records to memory. Recording automatically stops after 10 seconds as a safety limit; for the test, speak for 3–5 seconds and stop it manually.
 - **Play recording:** attempts playback using the recorded MIME type reported by `RecordControl.getContentType()`, and displays the failing stage, MIME type and byte count when playback fails.
 - **HTTP test:** makes a read-only GET to `http://example.com/` to test basic network connectivity without sending user data.
-- **HTTPS test (4 hosts):** makes read-only GET requests to `https://example.com/`, `https://www.google.com/`  `https://www.cloudflare.com/`, and the unauthenticated Gemini API endpoint `https://generativelanguage.googleapis.com/v1beta/models` (no API key is sent). Any HTTP response, including an API authentication error, counts as a successful TLS/HTTP connection. It records the phone clock, Java ME platform properties, HTTP status, negotiated TLS protocol/cipher when exposed, and the exact stage/exception when a host fails.
+- **HTTPS test (5 hosts):** makes read-only GET requests to `https://example.com/`, `https://www.google.com/`, `https://generativelanguage.googleapis.com/v1beta/models` (no API key), `https://www.cloudflare.com/`, and the AshaAI Worker probe `https://ashaai-tls-check.muzsielod.workers.dev/health`. Any HTTP response (including 401/403/1010) confirms TLS and HTTP completed for that host. The request uses a descriptive AshaAI User-Agent because Cloudflare documents that some default library User-Agent values can be blocked by its `workers.dev` Browser Integrity Check before a Worker runs. It records phone clock, Java ME platform properties, HTTP status, negotiated TLS protocol/cipher when exposed, and the exact failure stage/exception.
 - **Readable diagnostics:** wraps text to the actual font pixel width, including long exception names without spaces. Use the up/down navigation keys, or the **Scroll log up/down** menu commands, to read the entire output.
 - **No audio upload:** recordings remain in memory. Nothing is sent to any server.
 
@@ -39,6 +39,7 @@ Output is written to `test-app/dist/`.
 
 ## Version history
 
+- **0.1.6:** adds the deployed AshaAI `workers.dev` health endpoint and a descriptive User-Agent to the HTTPS probes.
 - **0.1.5:** adds the exact Gemini API hostname to the HTTPS/TLS probe, without sending an API key.
 - **0.1.4:** multi-host HTTPS/TLS probe, phone clock and Java ME platform diagnostics, negotiated protocol/cipher reporting.
 - **0.1.3:** pixel-accurate wrapping, long-word splitting and explicit scroll commands; improved D-pad game-action handling.
@@ -48,7 +49,7 @@ Output is written to `test-app/dist/`.
 
 - The application targets CLDC 1.1 and MIDP 2.0 for compatibility with MIDP 2.1 handsets.
 - JSR-135 is optional. Its test code is isolated so the keyboard and network tests can still run on firmware without Mobile Media API support.
-- The HTTP/HTTPS tests use public read-only endpoints only. The HTTPS probe contacts three independent hosts and sends no personal data.
+- The HTTP/HTTPS tests use public read-only endpoints only. The HTTPS probe contacts five endpoints and sends no personal data.
 - It does not test audio upload/download yet. A successful HTTPS probe confirms compatibility only with the host(s) that passed; the eventual AshaAI gateway must also be tested.
 - It does not change the Facebook shortcut assignment.
 - A MIDlet normally receives key events only while it is foregrounded. No Facebook-key event while foregrounded does not prove that the key cannot launch the app from the home screen.

@@ -34,7 +34,7 @@ public final class HardwareTestMidlet extends MIDlet
     private final Command playCommand = new Command("Play recording", Command.SCREEN, 2);
     private final Command audioInfoCommand = new Command("Audio capabilities", Command.SCREEN, 3);
     private final Command httpCommand = new Command("HTTP test", Command.SCREEN, 4);
-    private final Command httpsCommand = new Command("HTTPS test (4 hosts)", Command.SCREEN, 5);
+    private final Command httpsCommand = new Command("HTTPS test (5 hosts)", Command.SCREEN, 5);
     private final Command scrollUpCommand = new Command("Scroll log up", Command.SCREEN, 6);
     private final Command scrollDownCommand = new Command("Scroll log down", Command.SCREEN, 7);
     private final Command clearCommand = new Command("Clear key display", Command.SCREEN, 8);
@@ -178,11 +178,12 @@ public final class HardwareTestMidlet extends MIDlet
             "https://www.google.com/",
             // No API key is sent; any HTTP response still confirms TLS succeeded.
             "https://generativelanguage.googleapis.com/v1beta/models",
-            "https://www.cloudflare.com/"
+            "https://www.cloudflare.com/",
+            "https://ashaai-tls-check.muzsielod.workers.dev/health"
         };
         setStatus("HTTPS diagnostic", "Phone clock: " + deviceClock() +
             "\nPlatform: " + systemProperty("microedition.platform") +
-            "\nTesting three independent HTTPS hosts. No user data is sent.");
+            "\nTesting five HTTPS hosts, including the AshaAI gateway host probe. No user data is sent.");
         new Thread(new Runnable() {
             public void run() {
                 StringBuffer report = new StringBuffer();
@@ -223,6 +224,7 @@ public final class HardwareTestMidlet extends MIDlet
             connection = (HttpConnection) Connector.open(url, Connector.READ, true);
             stage = "setRequestMethod";
             connection.setRequestMethod(HttpConnection.GET);
+            connection.setRequestProperty("User-Agent", "AshaAI-Hardware-Test/0.1.6 (Nokia Asha 210; Java ME)");
             stage = "getResponseCode (TLS/HTTP handshake)";
             int code = connection.getResponseCode();
             result.append("\n  TLS/HTTP OK | HTTP status: ").append(code);

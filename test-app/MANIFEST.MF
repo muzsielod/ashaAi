@@ -1,9 +1,9 @@
 Manifest-Version: 1.0
 MIDlet-Name: AshaAI Hardware Test
-MIDlet-Version: 0.1.5
+MIDlet-Version: 0.1.6
 MIDlet-Vendor: AshaAI
 MIDlet-1: AshaAI Hardware Test,,hu.ashaai.test.HardwareTestMidlet
-MIDlet-Description: Keyboard, optional audio recording and four-host HTTPS diagnostic
+MIDlet-Description: Keyboard, optional audio recording and five-host HTTPS diagnostic
 MicroEdition-Configuration: CLDC-1.1
 MicroEdition-Profile: MIDP-2.0
 MIDlet-Permissions-Opt: javax.microedition.io.Connector.http, javax.microedition.io.Connector.https, javax.microedition.media.control.RecordControl
