@@ -33,3 +33,16 @@ Preferred:
 
 Minimum:
 - The key launches AshaAI through a supported system shortcut assignment, even if press-and-hold recording is not possible until the app has focus.
+
+
+## Confirmed handset test (2026-12-23)
+
+The user tested the Facebook key and the camera shortcut key while the diagnostic MIDlet was in the foreground. **Neither key generated a Java ME key event/code in the app.**
+
+This confirms that these two shortcut keys are not exposed as ordinary MIDlet key events on the tested firmware. It does not by itself establish what the keys do from the home screen, or whether the system allows their target applications to be reassigned.
+
+Next investigation:
+1. From the phone's home screen, press the Facebook key and note which app opens.
+2. Inspect Settings for a dedicated-key or shortcut reassignment option.
+3. Check whether installed Java applications are offered as a target. If AshaAI is not an allowed target, use the Applications menu / a normal in-app key as the supported fallback.
+4. Do not spend further effort trying to receive those reserved keys inside the foreground MIDlet unless new firmware-specific evidence appears.
