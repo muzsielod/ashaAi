@@ -141,6 +141,8 @@ public final class AshaAIMidlet extends MIDlet
                     if (engine != null) engine.forgetApiKey();
                 } else if (selected == 10) {
                     showMicrophonePermissionHelp();
+                } else if (selected == 11) {
+                    if (engine != null) engine.clearConversation();
                 }
             } else if (command == backCommand) {
                 optionsList = null;
@@ -186,6 +188,7 @@ public final class AshaAIMidlet extends MIDlet
         optionsList.append("About this version", null);
         optionsList.append("Forget saved Gemini key", null);
         optionsList.append("Microphone permission help", null);
+        optionsList.append("Start new conversation", null);
         optionsList.addCommand(backCommand);
         optionsList.setCommandListener(this);
         Display.getDisplay(this).setCurrent(optionsList);
@@ -286,15 +289,14 @@ public final class AshaAIMidlet extends MIDlet
     }
 
     private void showInfoAlert() {
-        infoAlert = new Alert("AshaAI Mini 0.6.1",
+        infoAlert = new Alert("AshaAI Mini 0.6.2",
             "Hold SPACE while speaking Hungarian, then release to send audio " +
-            "to Gemini. Gemini answers are spoken aloud; the answer text is " +
-            "not shown. Speech uses an experimental Google Translate Hungarian " +
-            "voice and may be unavailable. Your Gemini key is saved in this " +
-            "app's local phone storage and is not encrypted. Use Forget saved " +
-            "Gemini key to remove it. Use Microphone permission help to stop " +
-            "the phone asking every time, if the firmware offers that setting. " +
-            "Offline prepared answers remain available.",
+            "to Gemini. Answers are spoken aloud; text is not shown. AshaAI " +
+            "remembers the last four question-and-answer turns while open, " +
+            "including spoken question transcriptions. This context stays in " +
+            "memory and is cleared when the app exits. Choose Start new " +
+            "conversation to clear it sooner. The Gemini key is saved locally " +
+            "but is not encrypted. Offline prepared answers remain available.",
             null, AlertType.INFO);
         infoAlert.addCommand(dismissCommand);
         infoAlert.setCommandListener(this);
