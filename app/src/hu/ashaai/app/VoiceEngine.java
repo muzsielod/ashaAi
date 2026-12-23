@@ -361,8 +361,8 @@ public final class VoiceEngine {
     }
 
     private boolean isJsonWhitespace(char value) {
-        return value == ' ' || value == '\\t' ||
-            value == '\\r' || value == '\\n';
+        return value == ' ' || value == '\t' ||
+            value == '\r' || value == '\n';
     }
 
     private String jsonEscape(String value) {
