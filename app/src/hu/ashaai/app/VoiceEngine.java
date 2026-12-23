@@ -95,7 +95,7 @@ public final class VoiceEngine {
         if (busy || recordingNow) return;
         final String key = apiKey;
         if (key == null || key.length() == 0) {
-            status("ERROR", "Set Gemini API key in Options first");
+            status("ERROR", "Set Gemini API key in Settings first");
             return;
         }
         busy = true;
@@ -156,7 +156,7 @@ public final class VoiceEngine {
         }
         final String key = apiKey;
         if (key == null || key.length() == 0) {
-            status("ERROR", "Set Gemini API key in Options first");
+            status("ERROR", "Set Gemini API key in Settings first");
             return;
         }
         final String promptQuestion = question.trim();
@@ -193,7 +193,7 @@ public final class VoiceEngine {
     public synchronized void startRecording() {
         if (busy || recordingNow || recordingStartPending) return;
         if (apiKey == null || apiKey.length() == 0) {
-            status("ERROR", "Set Gemini API key in Options first");
+            status("ERROR", "Set Gemini API key in Settings first");
             return;
         }
         busy = true;
@@ -226,8 +226,8 @@ public final class VoiceEngine {
                         busy = false;
                         stopImmediately = stopAfterRecordingStarts;
                         stopAfterRecordingStarts = false;
+                        status("RECORDING", "Press centre key again to send");
                     }
-                    status("RECORDING", "Press centre key again to send");
                     if (stopImmediately) {
                         stopAndAsk();
                         return;
@@ -278,7 +278,7 @@ public final class VoiceEngine {
                     recording = null;
 
                     if (audio == null || audio.length == 0) {
-                        throw new Exception("Empty recording; hold the key a little longer");
+                        throw new Exception("Empty recording; press the centre key later next time");
                     }
                     if (audio.length > MAX_RECORDING_BYTES) {
                         throw new Exception("Recording exceeded size limit");
