@@ -14,7 +14,9 @@ ECJ_VERSION="3.38.0"
 ECJ_JAR="$TOOLS_DIR/ecj-$ECJ_VERSION.jar"
 CLDC_JAR="$LIB_DIR/cldcapi11-2.0.4.jar"
 MIDP_JAR="$LIB_DIR/midpapi20-2.0.4.jar"
-MMAPI_JAR="$LIB_DIR/microemu-jsr-135-2.0.4.jar"
+JSR135_STUB_SOURCE="$ROOT_DIR/build-support/jsr135"
+JSR135_STUB_CLASSES="$BUILD_DIR/jsr135-api-classes"
+JSR135_STUB_JAR="$BUILD_DIR/jsr135-api-stubs.jar"
 PROGUARD_ZIP="$TOOLS_DIR/proguard-7.8.2.zip"
 PROGUARD_SCRIPT="$PROGUARD_DIR/bin/proguard.sh"
 
@@ -39,14 +41,13 @@ echo "Java: $(java -version 2>&1 | head -n 1)"
 download "$MAVEN/org/eclipse/jdt/ecj/$ECJ_VERSION/ecj-$ECJ_VERSION.jar" "$ECJ_JAR"
 download "$MAVEN/org/microemu/cldcapi11/2.0.4/cldcapi11-2.0.4.jar" "$CLDC_JAR"
 download "$MAVEN/org/microemu/midpapi20/2.0.4/midpapi20-2.0.4.jar" "$MIDP_JAR"
-download "$MAVEN/org/microemu/microemu-jsr-135/2.0.4/microemu-jsr-135-2.0.4.jar" "$MMAPI_JAR"
 download "$PROGUARD_URL" "$PROGUARD_ZIP"
 
 if [ ! -x "$PROGUARD_SCRIPT" ]; then
     unzip -q -o "$PROGUARD_ZIP" -d "$TOOLS_DIR"
 fi
 
-for file in "$ECJ_JAR" "$CLDC_JAR" "$MIDP_JAR" "$MMAPI_JAR"; do
+for file in "$ECJ_JAR" "$CLDC_JAR" "$MIDP_JAR"; do
     test -s "$file" || { echo "Missing or empty dependency: $file" >&2; exit 1; }
 done
 test -x "$PROGUARD_SCRIPT" || { echo "ProGuard executable not found: $PROGUARD_SCRIPT" >&2; exit 1; }
@@ -80,8 +81,8 @@ jar cf "$BUILD_DIR/unverified.jar" -C "$CLASSES_DIR" .
     -injars "$BUILD_DIR/unverified.jar" \
     -outjars "$BUILD_DIR/preverified.jar" \
     -libraryjars "$CLDC_JAR" \
-    -libraryjars "$MIDP_JAR" \
-    -libraryjars "$MMAPI_JAR" \
+    -libraryjars "$MIDP_JAR(!javax/microedition/media/**)" \
+    -libraryjars "$JSR135_STUB_JAR" \
     -microedition \
     -dontshrink \
     -dontoptimize \
@@ -109,7 +110,7 @@ unzip -tqq "$APP_JAR"
 grep -q "^MIDlet-Jar-Size: $JAR_SIZE$" "$APP_JAD"
 grep -q '^MIDlet-Jar-URL: AshaAI-Hardware-Test.jar$' "$APP_JAD"
 if jar tf "$APP_JAR" | grep -q '^javax/microedition/media/'; then
-    echo "Unexpected MMAPI classes packaged in the MIDlet. The device must provide JSR-135." >&2
+    echo "Unexpected JSR-135 API stubs packaged in the MIDlet. The device must provide the real API." >&2
     exit 1
 fi
 
