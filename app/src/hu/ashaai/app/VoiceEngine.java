@@ -322,12 +322,6 @@ public final class VoiceEngine {
         return message != null && message.indexOf("Gemini HTTP 503") >= 0;
     }
 
-    private String shorten(String value, int maximum) {
-        if (value == null) return "no details";
-        if (value.length() <= maximum) return value;
-        return value.substring(0, maximum) + "...";
-    }
-
     private String postGeminiOnce(String key, String model, String json)
             throws Exception {
         HttpConnection connection = null;
