@@ -62,13 +62,17 @@ public final class HardwareTestMidlet extends MIDlet
             try { destroyApp(true); } catch (Throwable ignored) { }
             notifyDestroyed();
         } else if (command == recordCommand) {
-            audio().startRecording();
+            AudioTestBridge test = audio();
+            if (test != null) test.startRecording();
         } else if (command == stopCommand) {
-            audio().stopRecording();
+            AudioTestBridge test = audio();
+            if (test != null) test.stopRecording();
         } else if (command == playCommand) {
-            audio().playRecording();
+            AudioTestBridge test = audio();
+            if (test != null) test.playRecording();
         } else if (command == audioInfoCommand) {
-            audio().inspectAudio();
+            AudioTestBridge test = audio();
+            if (test != null) test.inspectAudio();
         } else if (command == httpsCommand) {
             runHttpsTest();
         } else if (command == clearCommand) {
