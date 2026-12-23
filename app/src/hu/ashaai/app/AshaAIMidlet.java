@@ -161,7 +161,7 @@ public final class AshaAIMidlet extends MIDlet
         }
 
         if (displayable == canvas) {
-            if (command == optionsCommand) {
+            if (command == settingsCommand) {
                 openSettings();
             } else if (command == exitCommand) {
                 exitApp();
@@ -289,7 +289,7 @@ public final class AshaAIMidlet extends MIDlet
     }
 
     private void showInfoAlert() {
-        infoAlert = new Alert("AshaAI Mini 0.6.2",
+        infoAlert = new Alert("AshaAI Mini 0.6.3",
             "Centre key: press once to start speaking and again to send. " +
             "Left softkey opens Settings; right softkey exits. Gemini answers " +
             "are spoken aloud and not displayed as text. AshaAI remembers the " +
