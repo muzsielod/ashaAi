@@ -139,6 +139,8 @@ public final class AshaAIMidlet extends MIDlet
                     showInfoAlert();
                 } else if (selected == 9) {
                     if (engine != null) engine.forgetApiKey();
+                } else if (selected == 10) {
+                    showMicrophonePermissionHelp();
                 }
             } else if (command == backCommand) {
                 optionsList = null;
@@ -183,6 +185,7 @@ public final class AshaAIMidlet extends MIDlet
         optionsList.append("Check microphone formats", null);
         optionsList.append("About this version", null);
         optionsList.append("Forget saved Gemini key", null);
+        optionsList.append("Microphone permission help", null);
         optionsList.addCommand(backCommand);
         optionsList.setCommandListener(this);
         Display.getDisplay(this).setCurrent(optionsList);
@@ -267,14 +270,30 @@ public final class AshaAIMidlet extends MIDlet
         Display.getDisplay(this).setCurrent(errorAlert, canvas);
     }
 
+    private void showMicrophonePermissionHelp() {
+        infoAlert = new Alert("Microphone permission",
+            "In the phone's app list, highlight AshaAI and choose Options > " +
+            "App. access > Data access > Multimedia rec. Set it to " +
+            "Ask first time only, then save. This lets the phone remember " +
+            "your choice instead of prompting for every recording. " +
+            "The exact menu wording can vary by firmware. AshaAI cannot " +
+            "override the phone's permission settings.",
+            null, AlertType.INFO);
+        infoAlert.addCommand(dismissCommand);
+        infoAlert.setCommandListener(this);
+        infoAlert.setTimeout(Alert.FOREVER);
+        Display.getDisplay(this).setCurrent(infoAlert, canvas);
+    }
+
     private void showInfoAlert() {
-        infoAlert = new Alert("AshaAI Mini 0.6.0",
+        infoAlert = new Alert("AshaAI Mini 0.6.1",
             "Hold SPACE while speaking Hungarian, then release to send audio " +
-            "to Gemini. Gemini answers are played aloud using an experimental " +
-            "Google Translate Hungarian voice; the answer also remains visible. " +
-            "The speech endpoint is unofficial and may stop working or rate-limit. " +
-            "Your Gemini key is saved in this app's local phone storage and is " +
-            "not encrypted. Use Forget saved Gemini key to remove it. " +
+            "to Gemini. Gemini answers are spoken aloud; the answer text is " +
+            "not shown. Speech uses an experimental Google Translate Hungarian " +
+            "voice and may be unavailable. Your Gemini key is saved in this " +
+            "app's local phone storage and is not encrypted. Use Forget saved " +
+            "Gemini key to remove it. Use Microphone permission help to stop " +
+            "the phone asking every time, if the firmware offers that setting. " +
             "Offline prepared answers remain available.",
             null, AlertType.INFO);
         infoAlert.addCommand(dismissCommand);
@@ -289,8 +308,7 @@ public final class AshaAIMidlet extends MIDlet
             public void run() {
                 if (canvas != null) {
                     if ("ANSWER".equals(state)) {
-                        canvas.setState("READY", "Gemini answered. Hold SPACE to ask again.");
-                        showAnswerBox(detail);
+                        canvas.setState("READY", "Answer spoken. Hold SPACE to ask again.");
                     } else if ("INFO".equals(state)) {
                         canvas.setState("READY", "Diagnostic information");
                         showAnswerBox(detail);
