@@ -1,9 +1,6 @@
 package hu.ashaai.test;
 
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.util.Vector;
 import javax.microedition.io.Connector;
 import javax.microedition.io.HttpConnection;
 import javax.microedition.lcdui.Canvas;
@@ -13,33 +10,27 @@ import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Graphics;
 import javax.microedition.midlet.MIDlet;
-import javax.microedition.media.Manager;
-import javax.microedition.media.Player;
-import javax.microedition.media.control.RecordControl;
 
 /**
- * Temporary diagnostic MIDlet for Nokia Asha 210 / Series 40.
- * Uses only CLDC 1.1, MIDP 2.1 and optional JSR-135 APIs.
- * No recording is written to persistent storage or transmitted.
+ * Diagnostic MIDlet for Nokia Asha 210 / Series 40.
+ * Targets CLDC 1.1 + MIDP 2.0/2.1.
+ * JSR-135 is isolated in AudioTestBridge so key/network tests remain usable
+ * on firmware which does not provide the optional Mobile Media API.
  */
-public final class HardwareTestMidlet extends MIDlet implements CommandListener {
+public final class HardwareTestMidlet extends MIDlet
+        implements CommandListener, TestStatusListener {
     private TestCanvas canvas;
-    private Player recorder;
-    private RecordControl recordControl;
-    private ByteArrayOutputStream recording;
-    private byte[] recordedBytes;
-    private String recordMime = "unknown";
-    private String status = "Ready";
-    private String detail = "Select a test. Press keys to identify them.";
-    private boolean recordingNow;
-    private boolean busy;
+    private AudioTestBridge audioTest;
+    private volatile String status = "Ready";
+    private volatile String detail = "Open Menu to select a test. Try the Facebook key.";
+    private volatile boolean busy;
 
     private final Command recordCommand = new Command("Start recording", Command.SCREEN, 1);
     private final Command stopCommand = new Command("Stop recording", Command.SCREEN, 1);
     private final Command playCommand = new Command("Play recording", Command.SCREEN, 2);
     private final Command audioInfoCommand = new Command("Audio capabilities", Command.SCREEN, 3);
     private final Command httpsCommand = new Command("HTTPS test", Command.SCREEN, 4);
-    private final Command clearCommand = new Command("Clear log", Command.SCREEN, 5);
+    private final Command clearCommand = new Command("Clear key display", Command.SCREEN, 5);
     private final Command exitCommand = new Command("Exit", Command.EXIT, 9);
 
     protected void startApp() {
@@ -58,163 +49,57 @@ public final class HardwareTestMidlet extends MIDlet implements CommandListener 
         canvas.repaint();
     }
 
-    protected void pauseApp() { }
+    protected void pauseApp() {
+        if (audioTest != null) audioTest.shutdown();
+    }
 
     protected void destroyApp(boolean unconditional) {
-        releaseRecorder();
+        if (audioTest != null) audioTest.shutdown();
     }
 
     public void commandAction(Command command, Displayable displayable) {
         if (command == exitCommand) {
-            try { destroyApp(true); } catch (Exception ignored) { }
+            try { destroyApp(true); } catch (Throwable ignored) { }
             notifyDestroyed();
         } else if (command == recordCommand) {
-            startRecording();
+            audio().startRecording();
         } else if (command == stopCommand) {
-            stopRecording();
+            audio().stopRecording();
         } else if (command == playCommand) {
-            playRecording();
+            audio().playRecording();
         } else if (command == audioInfoCommand) {
-            inspectAudio();
+            audio().inspectAudio();
         } else if (command == httpsCommand) {
             runHttpsTest();
         } else if (command == clearCommand) {
-            status = "Log cleared";
-            detail = "Press physical keys to identify their key codes.";
-            canvas.repaint();
+            if (canvas != null) canvas.clearKeyDisplay();
+            setStatus("Ready", "Key display cleared. Press a key to identify it.");
         }
     }
 
-    private void setStatus(String s, String d) {
-        status = s;
-        detail = d;
+    private AudioTestBridge audio() {
+        if (audioTest == null) {
+            try {
+                audioTest = new AudioTestBridge(this);
+            } catch (Throwable t) {
+                setStatus("Audio API unavailable", errorName(t));
+            }
+        }
+        return audioTest;
+    }
+
+    public void onTestStatus(String newStatus, String newDetail) {
+        setStatus(newStatus, newDetail);
+    }
+
+    private void setStatus(String newStatus, String newDetail) {
+        status = newStatus;
+        detail = newDetail;
         if (canvas != null) canvas.repaint();
     }
 
-    private void inspectAudio() {
-        StringBuffer b = new StringBuffer();
-        try {
-            String[] protocols = Manager.getSupportedProtocols("capture");
-            b.append("Capture protocols: ");
-            if (protocols == null || protocols.length == 0) b.append("none reported");
-            else {
-                for (int i = 0; i < protocols.length; i++) {
-                    if (i > 0) b.append(", ");
-                    b.append(protocols[i]);
-                }
-            }
-        } catch (Throwable t) {
-            b.append("Protocol query: ").append(errorName(t));
-        }
-        try {
-            String[] types = Manager.getSupportedContentTypes("capture");
-            b.append(" | Types: ");
-            if (types == null || types.length == 0) b.append("none reported");
-            else {
-                for (int i = 0; i < types.length; i++) {
-                    if (i > 0) b.append(", ");
-                    b.append(types[i]);
-                }
-            }
-        } catch (Throwable t) {
-            b.append(" | Type query: ").append(errorName(t));
-        }
-        setStatus("Audio API probe", b.toString());
-    }
-
-    private void startRecording() {
-        if (busy || recordingNow) return;
-        busy = true;
-        setStatus("Recording setup", "Requesting capture://audio");
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    releaseRecorder();
-                    recorder = Manager.createPlayer("capture://audio");
-                    recorder.realize();
-                    recordControl = (RecordControl) recorder.getControl(
-                        "javax.microedition.media.control.RecordControl");
-                    if (recordControl == null) {
-                        throw new Exception("RecordControl unavailable");
-                    }
-                    recording = new ByteArrayOutputStream();
-                    recordControl.setRecordStream(recording);
-                    recordControl.startRecord();
-                    recorder.start();
-                    recordingNow = true;
-                    busy = false;
-                    setStatus("RECORDING", "Speak now. Choose Stop recording after a few seconds.");
-                } catch (Throwable t) {
-                    busy = false;
-                    recordingNow = false;
-                    setStatus("Recording failed", errorName(t));
-                    releaseRecorder();
-                }
-            }
-        }).start();
-    }
-
-    private void stopRecording() {
-        if (!recordingNow || busy) return;
-        busy = true;
-        setStatus("Finishing recording", "Stopping recorder and committing audio");
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    recordControl.stopRecord();
-                    recordControl.commit();
-                    recordedBytes = recording.toByteArray();
-                    recordMime = recorder.getContentType();
-                    int count = recordedBytes == null ? 0 : recordedBytes.length;
-                    recordingNow = false;
-                    busy = false;
-                    setStatus(count > 0 ? "Recording captured" : "Empty recording",
-                        "Bytes: " + count + " | MIME: " + recordMime);
-                } catch (Throwable t) {
-                    recordingNow = false;
-                    busy = false;
-                    setStatus("Recording stop failed", errorName(t));
-                } finally {
-                    releaseRecorder();
-                }
-            }
-        }).start();
-    }
-
-    private void playRecording() {
-        if (recordedBytes == null || recordedBytes.length == 0 || busy || recordingNow) {
-            setStatus("Nothing to play", "Record a short sample first.");
-            return;
-        }
-        busy = true;
-        final byte[] data = recordedBytes;
-        final String mime = recordMime;
-        new Thread(new Runnable() {
-            public void run() {
-                Player player = null;
-                try {
-                    player = Manager.createPlayer(new java.io.ByteArrayInputStream(data), mime);
-                    player.realize();
-                    player.start();
-                    setStatus("Playing sample", "Listen to the phone loudspeaker.");
-                    while (player.getState() == Player.STARTED) {
-                        Thread.sleep(200);
-                    }
-                    setStatus("Playback finished", "Was the recording audible and clear?");
-                } catch (Throwable t) {
-                    setStatus("Playback failed", errorName(t));
-                } finally {
-                    if (player != null) {
-                        try { player.close(); } catch (Throwable ignored) { }
-                    }
-                    busy = false;
-                }
-            }
-        }).start();
-    }
-
     private void runHttpsTest() {
-        if (busy || recordingNow) return;
+        if (busy) return;
         busy = true;
         setStatus("HTTPS test", "Connecting to https://example.com/");
         new Thread(new Runnable() {
@@ -222,22 +107,28 @@ public final class HardwareTestMidlet extends MIDlet implements CommandListener 
                 HttpConnection connection = null;
                 InputStream in = null;
                 try {
-                    connection = (HttpConnection) Connector.open("https://example.com/",
-                        Connector.READ, true);
+                    connection = (HttpConnection) Connector.open(
+                        "https://example.com/", Connector.READ, true);
                     connection.setRequestMethod(HttpConnection.GET);
                     int code = connection.getResponseCode();
                     in = connection.openInputStream();
                     int total = 0;
                     byte[] buffer = new byte[256];
                     int n;
-                    while ((n = in.read(buffer)) != -1 && total < 1024) total += n;
+                    while ((n = in.read(buffer)) != -1 && total < 1024) {
+                        total += n;
+                    }
                     setStatus("HTTPS response: " + code,
-                        "TLS + HTTP succeeded. Read bytes: " + total);
+                        "TLS + HTTPS succeeded. Bytes read: " + total);
                 } catch (Throwable t) {
                     setStatus("HTTPS failed", errorName(t));
                 } finally {
-                    if (in != null) try { in.close(); } catch (Exception ignored) { }
-                    if (connection != null) try { connection.close(); } catch (Exception ignored) { }
+                    if (in != null) {
+                        try { in.close(); } catch (Exception ignored) { }
+                    }
+                    if (connection != null) {
+                        try { connection.close(); } catch (Exception ignored) { }
+                    }
                     busy = false;
                 }
             }
@@ -251,16 +142,9 @@ public final class HardwareTestMidlet extends MIDlet implements CommandListener 
         return name;
     }
 
-    private void releaseRecorder() {
-        if (recorder != null) {
-            try { recorder.stop(); } catch (Throwable ignored) { }
-            try { recorder.close(); } catch (Throwable ignored) { }
-        }
-        recorder = null;
-        recordControl = null;
-    }
-
     private final class TestCanvas extends Canvas {
+        private String lastKey = "No key pressed yet";
+
         protected void paint(Graphics g) {
             g.setColor(255, 255, 255);
             g.fillRect(0, 0, getWidth(), getHeight());
@@ -268,14 +152,13 @@ public final class HardwareTestMidlet extends MIDlet implements CommandListener 
             g.drawString("AshaAI Hardware Test", 3, 3, Graphics.TOP | Graphics.LEFT);
             g.drawString(status, 3, 25, Graphics.TOP | Graphics.LEFT);
             drawWrapped(g, detail, 3, 48, getWidth() - 6);
-            g.drawString("Key events appear below:", 3, getHeight() - 58,
+            g.drawString("Physical key event:", 3, getHeight() - 58,
                 Graphics.TOP | Graphics.LEFT);
-            g.drawString(lastKey, 3, getHeight() - 40, Graphics.TOP | Graphics.LEFT);
+            g.drawString(lastKey, 3, getHeight() - 40,
+                Graphics.TOP | Graphics.LEFT);
             g.drawString("Menu: tests    Back: exit", 3, getHeight() - 20,
                 Graphics.TOP | Graphics.LEFT);
         }
-
-        private String lastKey = "No key pressed yet";
 
         protected void keyPressed(int keyCode) {
             lastKey = "DOWN code=" + keyCode + " name=" + getKeyNameSafe(keyCode);
@@ -311,6 +194,11 @@ public final class HardwareTestMidlet extends MIDlet implements CommandListener 
                 remaining = remaining.substring(chars).trim();
                 lineY += 15;
             }
+        }
+
+        void clearKeyDisplay() {
+            lastKey = "No key pressed yet";
+            repaint();
         }
     }
 }
