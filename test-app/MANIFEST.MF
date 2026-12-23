@@ -1,6 +1,6 @@
 Manifest-Version: 1.0
 MIDlet-Name: AshaAI Hardware Test
-MIDlet-Version: 0.1.2
+MIDlet-Version: 0.1.3
 MIDlet-Vendor: AshaAI
 MIDlet-1: AshaAI Hardware Test,,hu.ashaai.test.HardwareTestMidlet
 MIDlet-Description: Keyboard, optional audio recording and HTTPS diagnostic
