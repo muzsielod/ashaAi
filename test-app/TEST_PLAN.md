@@ -27,23 +27,29 @@ Interpretation:
 
 ## 3. Microphone and playback
 
-1. Select **Audio capabilities** and note the reported capture protocols/MIME types.
+1. Select **Audio capabilities** and note the MMAPI version, capture support flag and capture MIME types. Use the up/down navigation keys to scroll through long output.
 2. Select **Start recording**.
 3. Speak for 3–5 seconds, then select **Stop recording**. Recording automatically stops after 10 seconds.
-4. Note the byte count and MIME type.
-5. Select **Play recording** and listen through the phone speaker.
+4. Note the byte count and **Recorded MIME** shown after stopping. This is read from the RecordControl, not the capture Player.
+5. Select **Play recording**.
+6. If it fails, note the complete **Playback failed at ...** message, MIME type, byte count and exception. Use up/down to scroll.
 
 Pass requires non-empty bytes and audible playback. An API listing alone is not a pass.
 
-If the app reports that the audio API is unavailable, the handset firmware may not expose JSR-135 to Java applications. Continue with the key and HTTPS tests.
+If the app reports that the audio API is unavailable, the handset firmware may not expose JSR-135 to Java applications. Continue with the key and network tests.
 
-## 4. HTTPS / Wi-Fi
+## 4. Network / Wi-Fi
 
 1. Connect the phone to a Wi-Fi network that permits internet access.
-2. Select **HTTPS test**.
-3. Record the HTTP status or exact exception class/message.
+2. Run **HTTP test** and record the status or full exception.
+3. Run **HTTPS test** and record the status or full exception. Scroll to read all lines.
 
-A 2xx or 3xx HTTP status means the HTTPS connection reached the endpoint. A DNS, connection, certificate, or protocol exception is a failure requiring separate diagnosis.
+Interpretation:
+- HTTP succeeds but HTTPS fails: the network works, so investigate TLS version, certificate trust, hostname verification or the phone's HTTPS implementation.
+- Both fail: investigate Wi-Fi routing, DNS, Java ME networking permissions and the handset's HTTP stack before concluding TLS is the problem.
+- HTTPS succeeds: the handset can establish HTTPS to this test host, but the eventual service host still needs a separate compatibility test.
+
+The test sends no personal data and has no request body. It only requests a public page.
 
 ## 5. Report results
 
@@ -52,9 +58,10 @@ Send the project maintainer:
 - software/firmware version shown in phone information;
 - whether install and launch succeeded;
 - Facebook key behavior in foreground and from home screen;
-- capture protocols/types;
-- recording byte count and MIME type;
-- whether playback was audible;
-- HTTPS result or exact error.
+- capture support flag and capture MIME types;
+- recording byte count and **Recorded MIME**;
+- complete playback error (if any);
+- HTTP result;
+- HTTPS result.
 
 Do not send recordings, Wi-Fi passwords, SIM details, IMEI, serial number, or account credentials.
