@@ -4,10 +4,11 @@ Run these tests in order. Use only a quiet room and a harmless 3–5 second spok
 
 ## 1. Install and launch
 
-1. Copy the built JAR (and JAD, if supplied) to the phone using Bluetooth, USB or microSD, depending on the handset's available transfer options.
-2. Open the file on the phone and accept installation.
-3. Launch **AshaAI Hardware Test** from the Applications/Collection area.
-4. Confirm the test screen appears and the menu opens.
+1. Download the latest successful **AshaAI-Hardware-Test** artifact from the repository's GitHub Actions page.
+2. Extract the ZIP on your computer. It contains a JAR and JAD file.
+3. Transfer `AshaAI-Hardware-Test.jar` to the phone using Bluetooth, USB or microSD, depending on the handset's available transfer options. The JAD is useful for OTA installation; for local file installation, open the JAR.
+4. Accept installation and launch **AshaAI Hardware Test** from the Applications/Collection area.
+5. Confirm the test screen appears and the Menu opens.
 
 Record: install success / failure and any exact phone error.
 
@@ -26,14 +27,15 @@ Interpretation:
 
 ## 3. Microphone and playback
 
-1. Select **Audio capabilities** and note the reported capture protocols/content types.
-2. Select **Record 5 sec**.
-3. If recording starts, speak for 3–5 seconds.
-4. Select **Stop recording**.
-5. Note the byte count and MIME type.
-6. Select **Play recording** and listen through the phone speaker.
+1. Select **Audio capabilities** and note the reported capture protocols/MIME types.
+2. Select **Start recording**.
+3. Speak for 3–5 seconds, then select **Stop recording**. Recording automatically stops after 10 seconds.
+4. Note the byte count and MIME type.
+5. Select **Play recording** and listen through the phone speaker.
 
 Pass requires non-empty bytes and audible playback. An API listing alone is not a pass.
+
+If the app reports that the audio API is unavailable, the handset firmware may not expose JSR-135 to Java applications. Continue with the key and HTTPS tests.
 
 ## 4. HTTPS / Wi-Fi
 
