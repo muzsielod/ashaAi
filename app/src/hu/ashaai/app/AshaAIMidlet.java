@@ -118,10 +118,28 @@ public final class AshaAIMidlet extends MIDlet
             g.drawString(label, cx - font.stringWidth(label) / 2,
                 cy + diameter / 2 + 5, Graphics.TOP | Graphics.LEFT);
 
+            if (detail != null && detail.length() > 0) {
+                String diagnostic = fitText(detail, width - 10);
+                int detailY = height - font.getHeight() * 2 - 8;
+                g.drawString(diagnostic, cx - font.stringWidth(diagnostic) / 2,
+                    detailY, Graphics.TOP | Graphics.LEFT);
+            }
+
             String stateLabel = state;
-            int stateY = height - font.getHeight() - 6;
+            int stateY = height - font.getHeight() - 5;
             g.drawString(stateLabel, cx - font.stringWidth(stateLabel) / 2,
                 stateY, Graphics.TOP | Graphics.LEFT);
+        }
+
+        private String fitText(String value, int maxWidth) {
+            if (font.stringWidth(value) <= maxWidth) return value;
+            int end = value.length();
+            while (end > 0 &&
+                    font.stringWidth(value.substring(0, end) + "...") > maxWidth) {
+                end--;
+            }
+            return value.substring(0, end) + "...";
+
         }
     }
 }
