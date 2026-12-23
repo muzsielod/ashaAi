@@ -8,10 +8,8 @@ import javax.microedition.media.control.RecordControl;
 
 /**
  * Optional JSR-135 test module.
- *
- * Kept separate from the main MIDlet so devices without MMAPI can still run
- * the keyboard and HTTPS diagnostics. The phone must provide its own MMAPI
- * implementation; this API JAR is compile-time only and is not packaged.
+ * Compile-time API declarations live under build-support only and are not
+ * packaged. The handset must supply its real Mobile Media API implementation.
  */
 public final class AudioTestBridge {
     private final TestStatusListener listener;
@@ -19,7 +17,7 @@ public final class AudioTestBridge {
     private RecordControl recordControl;
     private ByteArrayOutputStream recording;
     private byte[] recordedBytes;
-    private String recordMime = "unknown";
+    private String recordMime = null;
     private volatile boolean recordingNow;
     private volatile boolean busy;
     private int recordingSession;
@@ -30,22 +28,26 @@ public final class AudioTestBridge {
 
     public void inspectAudio() {
         StringBuffer b = new StringBuffer();
+        b.append("MMAPI version: ");
+        appendProperty(b, "microedition.media.version");
+        b.append(" | Audio capture flag: ");
+        appendProperty(b, "supports.audio.capture");
         try {
-            // JSR-135 expects a content type here, not a protocol name.
-            String[] protocols = Manager.getSupportedProtocols("audio");
-            b.append("Capture protocols: ");
+            // null asks the implementation for every protocol it supports.
+            String[] protocols = Manager.getSupportedProtocols(null);
+            b.append(" | Supported protocols: ");
             appendValues(b, protocols);
         } catch (Throwable t) {
-            b.append("Protocol query: ").append(errorName(t));
+            b.append(" | Protocol query: ").append(errorName(t));
         }
         try {
             String[] types = Manager.getSupportedContentTypes("capture");
             b.append(" | Capture MIME types: ");
             appendValues(b, types);
         } catch (Throwable t) {
-            b.append(" | MIME query: ").append(errorName(t));
+            b.append(" | Capture MIME query: ").append(errorName(t));
         }
-        status("Audio API probe", b.toString());
+        status("Audio capabilities", b.toString());
     }
 
     public void startRecording() {
@@ -73,13 +75,11 @@ public final class AudioTestBridge {
                     final int activeSession = ++recordingSession;
                     status("RECORDING", "Speak now, then choose Stop recording. Auto-stop at 10 seconds.");
 
-                    // Prevent an unattended test from recording indefinitely.
+                    // Safety timeout prevents an unattended open microphone.
                     new Thread(new Runnable() {
                         public void run() {
                             try { Thread.sleep(10000); } catch (InterruptedException ignored) { }
-                            if (recordingNow && recordingSession == activeSession) {
-                                stopRecording();
-                            }
+                            if (recordingNow && recordingSession == activeSession) stopRecording();
                         }
                     }).start();
                 } catch (Throwable t) {
@@ -99,16 +99,28 @@ public final class AudioTestBridge {
         new Thread(new Runnable() {
             public void run() {
                 try {
+                    // RecordControl.getContentType() reports the recorded format.
+                    // Player.getContentType() describes the player source and may
+                    // return only the generic value "audio" for capture players.
+                    recordMime = recordControl.getContentType();
                     recordControl.stopRecord();
                     recordControl.commit();
                     recordedBytes = recording.toByteArray();
-                    recordMime = recorder.getContentType();
                     int count = recordedBytes == null ? 0 : recordedBytes.length;
+                    String mime = recordMime == null ? "null" : recordMime;
+                    StringBuffer details = new StringBuffer();
+                    details.append("Bytes: ").append(count).append(" | Recorded MIME: ").append(mime);
+                    if (recordMime != null && recordMime.length() > 0) {
+                        try {
+                            details.append(" | Playback protocols: ");
+                            appendValues(details, Manager.getSupportedProtocols(recordMime));
+                        } catch (Throwable t) {
+                            details.append(" | Playback protocol query: ").append(errorName(t));
+                        }
+                    }
                     recordingNow = false;
                     busy = false;
-                    String mime = recordMime == null ? "unknown" : recordMime;
-                    status(count > 0 ? "Recording captured" : "Empty recording",
-                        "Bytes: " + count + " | MIME: " + mime);
+                    status(count > 0 ? "Recording captured" : "Empty recording", details.toString());
                 } catch (Throwable t) {
                     recordingNow = false;
                     busy = false;
@@ -131,21 +143,36 @@ public final class AudioTestBridge {
         new Thread(new Runnable() {
             public void run() {
                 Player player = null;
+                String stage = "checking recorded format";
                 try {
-                    if (mime == null || mime.length() == 0) {
-                        throw new Exception("Phone did not report a recording MIME type");
+                    if (mime != null && mime.length() > 0) {
+                        stage = "querying supported playback protocols";
+                        String[] protocols = Manager.getSupportedProtocols(mime);
+                        if (protocols == null || protocols.length == 0) {
+                            status("Playback unsupported?",
+                                "No playback protocol reported for MIME " + mime);
+                        }
                     }
-                    player = Manager.createPlayer(new ByteArrayInputStream(data), mime);
-                    if (player == null) throw new Exception("Playback player is unavailable");
+                    stage = "creating player from recorded bytes";
+                    // JSR-135 allows null content type when the implementation
+                    // should attempt to determine it from the supplied stream.
+                    player = Manager.createPlayer(new ByteArrayInputStream(data),
+                        (mime == null || mime.length() == 0) ? null : mime);
+                    if (player == null) throw new Exception("Manager returned a null Player");
+                    stage = "realizing player";
                     player.realize();
+                    stage = "starting player";
                     player.start();
-                    status("Playing sample", "Listen to the phone loudspeaker.");
-                    while (player.getState() == Player.STARTED) {
+                    status("Playing sample", "MIME: " + mime + " | Bytes: " + data.length);
+                    int guard = 0;
+                    while (player.getState() == Player.STARTED && guard < 150) {
                         Thread.sleep(200);
+                        guard++;
                     }
-                    status("Playback finished", "Was the recording audible and clear?");
+                    status("Playback finished", "Player state: " + player.getState());
                 } catch (Throwable t) {
-                    status("Playback failed", errorName(t));
+                    status("Playback failed at " + stage,
+                        "MIME: " + mime + " | Bytes: " + data.length + " | " + errorName(t));
                 } finally {
                     if (player != null) {
                         try { player.close(); } catch (Throwable ignored) { }
@@ -158,13 +185,11 @@ public final class AudioTestBridge {
 
     public void shutdown() {
         if (recordingNow && recordControl != null) {
+            try { recordMime = recordControl.getContentType(); } catch (Throwable ignored) { }
             try { recordControl.stopRecord(); } catch (Throwable ignored) { }
             try { recordControl.commit(); } catch (Throwable ignored) { }
             try {
-                if (recording != null) {
-                    recordedBytes = recording.toByteArray();
-                    if (recorder != null) recordMime = recorder.getContentType();
-                }
+                if (recording != null) recordedBytes = recording.toByteArray();
             } catch (Throwable ignored) { }
             recordingNow = false;
         }
@@ -178,6 +203,15 @@ public final class AudioTestBridge {
         }
         recorder = null;
         recordControl = null;
+    }
+
+    private void appendProperty(StringBuffer b, String key) {
+        try {
+            String value = System.getProperty(key);
+            b.append(value == null ? "not reported" : value);
+        } catch (Throwable t) {
+            b.append(errorName(t));
+        }
     }
 
     private void appendValues(StringBuffer b, String[] values) {
