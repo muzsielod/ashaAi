@@ -1,6 +1,6 @@
 Manifest-Version: 1.0
 MIDlet-Name: AshaAI
-MIDlet-Version: 0.6.3
+MIDlet-Version: 0.6.4
 MIDlet-Vendor: AshaAI
 MIDlet-1: AshaAI,,hu.ashaai.app.AshaAIMidlet
 MIDlet-Description: Hybrid Hungarian voice assistant with offline fallback
