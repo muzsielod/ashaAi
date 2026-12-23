@@ -17,7 +17,8 @@ import javax.microedition.midlet.MIDlet;
 /**
  * Hybrid AshaAI for Nokia Asha 210.
  * Hold SPACE to record a Hungarian question; release to send it to Gemini.
- * The API key is held in memory only. Offline prepared answers remain available.
+ * The Gemini API key is saved in the MIDlet's local RecordStore on this phone.
+ * Offline prepared answers remain available.
  */
 public final class AshaAIMidlet extends MIDlet
         implements CommandListener, AppStatusListener {
@@ -136,6 +137,8 @@ public final class AshaAIMidlet extends MIDlet
                     showCaptureDiagnostics();
                 } else if (selected == 8) {
                     showInfoAlert();
+                } else if (selected == 9) {
+                    if (engine != null) engine.forgetApiKey();
                 }
             } else if (command == backCommand) {
                 optionsList = null;
@@ -179,13 +182,17 @@ public final class AshaAIMidlet extends MIDlet
         optionsList.append("Offline: riddle", null);
         optionsList.append("Check microphone formats", null);
         optionsList.append("About this version", null);
+        optionsList.append("Forget saved Gemini key", null);
         optionsList.addCommand(backCommand);
         optionsList.setCommandListener(this);
         Display.getDisplay(this).setCurrent(optionsList);
     }
 
     private void openKeyEditor() {
-        keyBox = new TextBox("Gemini API key", "", 256, TextField.PASSWORD);
+        keyBox = new TextBox(
+            engine != null && engine.hasApiKey()
+                ? "Replace saved Gemini API key" : "Gemini API key",
+            "", 256, TextField.PASSWORD);
         keyBox.addCommand(saveKeyCommand);
         keyBox.addCommand(pasteKeyCommand);
         keyBox.addCommand(cancelKeyCommand);
@@ -261,12 +268,14 @@ public final class AshaAIMidlet extends MIDlet
     }
 
     private void showInfoAlert() {
-        infoAlert = new Alert("AshaAI Mini",
+        infoAlert = new Alert("AshaAI Mini 0.6.0",
             "Hold SPACE while speaking Hungarian, then release to send audio " +
-            "to Gemini. If microphone audio is incompatible, use Online: ask " +
-            "by text for open-ended Gemini answers. Check microphone formats " +
-            "shows the formats the Nokia can capture. Offline prepared answers " +
-            "remain available. The API key stays in memory only.",
+            "to Gemini. Gemini answers are played aloud using an experimental " +
+            "Google Translate Hungarian voice; the answer also remains visible. " +
+            "The speech endpoint is unofficial and may stop working or rate-limit. " +
+            "Your Gemini key is saved in this app's local phone storage and is " +
+            "not encrypted. Use Forget saved Gemini key to remove it. " +
+            "Offline prepared answers remain available.",
             null, AlertType.INFO);
         infoAlert.addCommand(dismissCommand);
         infoAlert.setCommandListener(this);
