@@ -34,6 +34,8 @@ public final class VoiceEngine {
     private volatile String apiKey;
     private volatile boolean busy;
     private volatile boolean recordingNow;
+    private volatile boolean recordingStartPending;
+    private volatile boolean stopAfterRecordingStarts;
     private Player recorder;
     private RecordControl recordControl;
     private ByteArrayOutputStream recording;
@@ -58,7 +60,7 @@ public final class VoiceEngine {
             apiKey = saved.trim();
             status("READY", "Saved Gemini key restored from this phone");
         } else {
-            status("READY", "Set your key in Options");
+            status("READY", "Set your key in Settings");
         }
     }
 
@@ -188,13 +190,15 @@ public final class VoiceEngine {
         }).start();
     }
 
-    public void startRecording() {
-        if (busy || recordingNow) return;
+    public synchronized void startRecording() {
+        if (busy || recordingNow || recordingStartPending) return;
         if (apiKey == null || apiKey.length() == 0) {
             status("ERROR", "Set Gemini API key in Options first");
             return;
         }
         busy = true;
+        recordingStartPending = true;
+        stopAfterRecordingStarts = false;
         status("CONNECTING", "Opening microphone");
         new Thread(new Runnable() {
             public void run() {
@@ -214,10 +218,20 @@ public final class VoiceEngine {
                     recordControl.setRecordStream(recording);
                     recordControl.startRecord();
                     recorder.start();
-                    recordingNow = true;
-                    busy = false;
                     final int session = ++recordingSession;
-                    status("RECORDING", "Release SPACE to send");
+                    boolean stopImmediately;
+                    synchronized (VoiceEngine.this) {
+                        recordingNow = true;
+                        recordingStartPending = false;
+                        busy = false;
+                        stopImmediately = stopAfterRecordingStarts;
+                        stopAfterRecordingStarts = false;
+                    }
+                    status("RECORDING", "Press centre key again to send");
+                    if (stopImmediately) {
+                        stopAndAsk();
+                        return;
+                    }
 
                     new Thread(new Runnable() {
                         public void run() {
@@ -229,8 +243,12 @@ public final class VoiceEngine {
                         }
                     }).start();
                 } catch (Throwable t) {
-                    busy = false;
-                    recordingNow = false;
+                    synchronized (VoiceEngine.this) {
+                        busy = false;
+                        recordingNow = false;
+                        recordingStartPending = false;
+                        stopAfterRecordingStarts = false;
+                    }
                     releaseRecorder();
                     status("ERROR", errorName(t));
                 }
@@ -239,6 +257,11 @@ public final class VoiceEngine {
     }
 
     public synchronized void stopAndAsk() {
+        if (recordingStartPending) {
+            stopAfterRecordingStarts = true;
+            status("THINKING", "Will send when the microphone is ready");
+            return;
+        }
         if (!recordingNow || busy) return;
         final String key = apiKey;
         busy = true;
@@ -301,7 +324,7 @@ public final class VoiceEngine {
     private void deliverAnswer(String answer) {
         try {
             speakAnswer(answer);
-            status("READY", "Answer spoken. Hold SPACE to ask again.");
+            status("READY", "Answer spoken. Press centre key to ask again.");
         } catch (Throwable speechError) {
             status("ERROR", "Could not speak the answer: " +
                 shorten(errorName(speechError), 180));
@@ -607,7 +630,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.6.2 Nokia-Asha-210");
+                "AshaAI-JavaME/0.6.3 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();
@@ -839,6 +862,8 @@ public final class VoiceEngine {
         }
         releaseRecorder();
         recording = null;
+        recordingStartPending = false;
+        stopAfterRecordingStarts = false;
         apiKey = null;
     }
 
