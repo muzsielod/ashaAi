@@ -153,7 +153,7 @@ public final class GeminiLiveClient {
 
     private void openWebSocket(String apiKey) throws Exception {
         byte[] nonce = new byte[16];
-        random.nextBytes(nonce);
+        fillRandom(nonce);
         String websocketKey = encodeBase64(nonce);
 
         StringBuffer request = new StringBuffer();
@@ -206,7 +206,7 @@ public final class GeminiLiveClient {
     private void sendMaskedFrame(int opcode, byte[] payload) throws Exception {
         int length = payload.length;
         byte[] mask = new byte[4];
-        random.nextBytes(mask);
+        fillRandom(mask);
 
         output.write(0x80 | (opcode & 15));
         if (length < 126) {
@@ -531,6 +531,13 @@ public final class GeminiLiveClient {
         input = null;
         output = null;
         connection = null;
+    }
+
+    private void fillRandom(byte[] bytes) {
+        int i;
+        for (i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) random.nextInt(256);
+        }
     }
 
     private String shorten(String value, int maximum) {
