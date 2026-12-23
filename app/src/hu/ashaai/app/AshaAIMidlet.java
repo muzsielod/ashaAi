@@ -26,6 +26,7 @@ public final class AshaAIMidlet extends MIDlet
     private OfflineBrain brain;
     private TextBox keyBox;
     private TextBox questionBox;
+    private boolean onlineQuestion;
     private TextBox answerBox;
     private List optionsList;
     private Alert errorAlert;
@@ -91,7 +92,12 @@ public final class AshaAIMidlet extends MIDlet
                 questionBox.setString("");
                 questionBox = null;
                 Display.getDisplay(this).setCurrent(canvas);
-                if (brain != null) brain.answer(question);
+                if (onlineQuestion) {
+                    if (engine != null) engine.askText(question);
+                } else {
+                    if (brain != null) brain.answer(question);
+                }
+                onlineQuestion = false;
             } else if (command == cancelKeyCommand || command == backCommand) {
                 questionBox = null;
                 Display.getDisplay(this).setCurrent(canvas);
@@ -117,14 +123,18 @@ public final class AshaAIMidlet extends MIDlet
                 } else if (selected == 1) {
                     engine.testGeminiConnection();
                 } else if (selected == 2) {
-                    openOfflineQuestionBox();
+                    openOnlineQuestionBox();
                 } else if (selected == 3) {
-                    brain.playGreeting();
+                    openOfflineQuestionBox();
                 } else if (selected == 4) {
-                    brain.playJoke();
+                    brain.playGreeting();
                 } else if (selected == 5) {
-                    brain.playRiddle();
+                    brain.playJoke();
                 } else if (selected == 6) {
+                    brain.playRiddle();
+                } else if (selected == 7) {
+                    showCaptureDiagnostics();
+                } else if (selected == 8) {
                     showInfoAlert();
                 }
             } else if (command == backCommand) {
@@ -162,10 +172,12 @@ public final class AshaAIMidlet extends MIDlet
         optionsList = new List("AshaAI", List.IMPLICIT);
         optionsList.append("Set Gemini API key", null);
         optionsList.append("Test Gemini connection", null);
+        optionsList.append("Online: ask by text", null);
         optionsList.append("Offline: ask by text", null);
         optionsList.append("Offline: greeting", null);
         optionsList.append("Offline: joke", null);
         optionsList.append("Offline: riddle", null);
+        optionsList.append("Check microphone formats", null);
         optionsList.append("About this version", null);
         optionsList.addCommand(backCommand);
         optionsList.setCommandListener(this);
@@ -206,12 +218,28 @@ public final class AshaAIMidlet extends MIDlet
         }
     }
 
+    private void openOnlineQuestionBox() {
+        onlineQuestion = true;
+        questionBox = new TextBox("Ask Gemini in Hungarian", "", 120, TextField.ANY);
+        questionBox.addCommand(askCommand);
+        questionBox.addCommand(cancelKeyCommand);
+        questionBox.setCommandListener(this);
+        Display.getDisplay(this).setCurrent(questionBox);
+    }
+
     private void openOfflineQuestionBox() {
+        onlineQuestion = false;
         questionBox = new TextBox("Offline Hungarian question", "", 120, TextField.ANY);
         questionBox.addCommand(askCommand);
         questionBox.addCommand(cancelKeyCommand);
         questionBox.setCommandListener(this);
         Display.getDisplay(this).setCurrent(questionBox);
+    }
+
+    private void showCaptureDiagnostics() {
+        String detail = engine == null ? "Voice engine is unavailable" :
+            engine.getCaptureDiagnostics();
+        showAnswerBox(detail);
     }
 
     private void showAnswerBox(String answer) {
@@ -234,11 +262,11 @@ public final class AshaAIMidlet extends MIDlet
 
     private void showInfoAlert() {
         infoAlert = new Alert("AshaAI Mini",
-            "Hold SPACE while speaking Hungarian, then release to send the " +
-            "recording to Gemini. The API key stays in memory only. This " +
-            "build receives Gemini's generated answer as text. Gemini TTS " +
-            "has no free usage allowance, so online spoken replies are not " +
-            "enabled. Offline prepared answers can still be spoken.",
+            "Hold SPACE while speaking Hungarian, then release to send audio " +
+            "to Gemini. If microphone audio is incompatible, use Online: ask " +
+            "by text for open-ended Gemini answers. Check microphone formats " +
+            "shows the formats the Nokia can capture. Offline prepared answers " +
+            "remain available. The API key stays in memory only.",
             null, AlertType.INFO);
         infoAlert.addCommand(dismissCommand);
         infoAlert.setCommandListener(this);
@@ -253,6 +281,9 @@ public final class AshaAIMidlet extends MIDlet
                 if (canvas != null) {
                     if ("ANSWER".equals(state)) {
                         canvas.setState("READY", "Gemini answered. Hold SPACE to ask again.");
+                        showAnswerBox(detail);
+                    } else if ("INFO".equals(state)) {
+                        canvas.setState("READY", "Diagnostic information");
                         showAnswerBox(detail);
                     } else {
                         canvas.setState(state, detail);

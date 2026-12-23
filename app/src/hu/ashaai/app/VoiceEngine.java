@@ -66,7 +66,7 @@ public final class VoiceEngine {
                     connection.setRequestMethod(HttpConnection.GET);
                     connection.setRequestProperty("x-goog-api-key", key);
                     connection.setRequestProperty("User-Agent",
-                        "AshaAI-JavaME/0.5.0 Nokia-Asha-210");
+                        "AshaAI-JavaME/0.5.1 Nokia-Asha-210");
                     int code = connection.getResponseCode();
                     if (code == HttpConnection.HTTP_OK) {
                         status("READY", "Gemini HTTPS and API key OK");
@@ -79,6 +79,66 @@ public final class VoiceEngine {
                     if (connection != null) {
                         try { connection.close(); } catch (Throwable ignored) { }
                     }
+                    busy = false;
+                }
+            }
+        }).start();
+    }
+
+    public String getCaptureDiagnostics() {
+        StringBuffer result = new StringBuffer();
+        try {
+            String[] types = Manager.getSupportedContentTypes("capture");
+            result.append("Capture content types: ");
+            if (types == null || types.length == 0) {
+                result.append("none reported by the handset");
+            } else {
+                for (int i = 0; i < types.length; i++) {
+                    if (i > 0) result.append(", ");
+                    result.append(types[i]);
+                }
+            }
+        } catch (Throwable t) {
+            result.append("query failed: ").append(errorName(t));
+        }
+        return result.toString();
+    }
+
+    public void askText(final String question) {
+        if (busy || recordingNow) return;
+        if (question == null || question.trim().length() == 0) {
+            status("ERROR", "Please type a question first");
+            return;
+        }
+        final String key = apiKey;
+        if (key == null || key.length() == 0) {
+            status("ERROR", "Set Gemini API key in Options first");
+            return;
+        }
+        final String promptQuestion = question.trim();
+        busy = true;
+        status("THINKING", "Sending typed question to Gemini");
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String answer;
+                    try {
+                        answer = requestTextAnswer(key, promptQuestion, TEXT_MODEL);
+                    } catch (Exception primaryError) {
+                        if (!isRetryableGeminiError(primaryError)) throw primaryError;
+                        status("THINKING", "Primary model busy; trying alternate");
+                        try {
+                            answer = requestTextAnswer(key, promptQuestion, FALLBACK_TEXT_MODEL);
+                        } catch (Exception fallbackError) {
+                            throw new Exception("Both Gemini text models failed. Primary: " +
+                                shorten(primaryError.getMessage(), 150) + " | Fallback: " +
+                                shorten(fallbackError.getMessage(), 150));
+                        }
+                    }
+                    status("ANSWER", answer);
+                } catch (Throwable t) {
+                    status("ERROR", errorName(t));
+                } finally {
                     busy = false;
                 }
             }
@@ -194,6 +254,29 @@ public final class VoiceEngine {
         }).start();
     }
 
+    private String requestTextAnswer(String key, String question, String model)
+            throws Exception {
+        String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child. " +
+            "Answer the child's question in Hungarian using simple words and at most " +
+            "two short sentences. Be warm, accurate and age-appropriate. Do not give " +
+            "dangerous instructions; for risky situations tell the child to ask a " +
+            "trusted adult. If you do not know, say so honestly.\n\nQuestion: " +
+            question;
+        StringBuffer body = new StringBuffer();
+        body.append("{\"contents\":[{\"role\":\"user\",\"parts\":[");
+        body.append("{\"text\":\"").append(jsonEscape(prompt)).append("\"}");
+        body.append("]}],\"generationConfig\":{\"maxOutputTokens\":120,");
+        body.append("\"temperature\":0.4}}");
+        String response = postGemini(key, model, body.toString());
+        int content = response.indexOf("\"content\"");
+        int parts = content < 0 ? 0 : response.indexOf("\"parts\"", content);
+        String answer = jsonStringValue(response, "text", parts < 0 ? 0 : parts);
+        if (answer == null || answer.length() == 0) {
+            throw new Exception("Gemini returned no answer text");
+        }
+        return answer;
+    }
+
     private String requestAnswer(String key, byte[] audio, String mime,
             String model) throws Exception {
         String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child. " +
@@ -275,7 +358,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.5.0 Nokia-Asha-210");
+                "AshaAI-JavaME/0.5.1 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();
