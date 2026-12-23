@@ -1,6 +1,7 @@
 package hu.ashaai.test;
 
 import java.io.InputStream;
+import java.util.Vector;
 import javax.microedition.io.Connector;
 import javax.microedition.io.HttpConnection;
 import javax.microedition.lcdui.Canvas;
@@ -14,8 +15,7 @@ import javax.microedition.midlet.MIDlet;
 /**
  * Diagnostic MIDlet for Nokia Asha 210 / Series 40.
  * Targets CLDC 1.1 + MIDP 2.0/2.1.
- * JSR-135 is isolated in AudioTestBridge so key/network tests remain usable
- * on firmware which does not provide the optional Mobile Media API.
+ * JSR-135 is isolated in AudioTestBridge.
  */
 public final class HardwareTestMidlet extends MIDlet
         implements CommandListener, TestStatusListener {
@@ -29,8 +29,9 @@ public final class HardwareTestMidlet extends MIDlet
     private final Command stopCommand = new Command("Stop recording", Command.SCREEN, 1);
     private final Command playCommand = new Command("Play recording", Command.SCREEN, 2);
     private final Command audioInfoCommand = new Command("Audio capabilities", Command.SCREEN, 3);
-    private final Command httpsCommand = new Command("HTTPS test", Command.SCREEN, 4);
-    private final Command clearCommand = new Command("Clear key display", Command.SCREEN, 5);
+    private final Command httpCommand = new Command("HTTP test", Command.SCREEN, 4);
+    private final Command httpsCommand = new Command("HTTPS test", Command.SCREEN, 5);
+    private final Command clearCommand = new Command("Clear key display", Command.SCREEN, 6);
     private final Command exitCommand = new Command("Exit", Command.EXIT, 9);
 
     protected void startApp() {
@@ -40,6 +41,7 @@ public final class HardwareTestMidlet extends MIDlet
             canvas.addCommand(stopCommand);
             canvas.addCommand(playCommand);
             canvas.addCommand(audioInfoCommand);
+            canvas.addCommand(httpCommand);
             canvas.addCommand(httpsCommand);
             canvas.addCommand(clearCommand);
             canvas.addCommand(exitCommand);
@@ -73,8 +75,10 @@ public final class HardwareTestMidlet extends MIDlet
         } else if (command == audioInfoCommand) {
             AudioTestBridge test = audio();
             if (test != null) test.inspectAudio();
+        } else if (command == httpCommand) {
+            runHttpTest(false);
         } else if (command == httpsCommand) {
-            runHttpsTest();
+            runHttpTest(true);
         } else if (command == clearCommand) {
             if (canvas != null) canvas.clearKeyDisplay();
             setStatus("Ready", "Key display cleared. Press a key to identify it.");
@@ -99,33 +103,38 @@ public final class HardwareTestMidlet extends MIDlet
     private void setStatus(String newStatus, String newDetail) {
         status = newStatus;
         detail = newDetail;
-        if (canvas != null) canvas.repaint();
+        if (canvas != null) canvas.resetScrollAndPaint();
     }
 
-    private void runHttpsTest() {
+    private void runHttpTest(final boolean secure) {
         if (busy) return;
         busy = true;
-        setStatus("HTTPS test", "Connecting to https://example.com/");
+        final String scheme = secure ? "HTTPS" : "HTTP";
+        final String url = (secure ? "https" : "http") + "://example.com/";
+        setStatus(scheme + " test", "Opening " + url);
         new Thread(new Runnable() {
             public void run() {
                 HttpConnection connection = null;
                 InputStream in = null;
+                String stage = "Connector.open";
                 try {
-                    connection = (HttpConnection) Connector.open(
-                        "https://example.com/", Connector.READ, true);
+                    connection = (HttpConnection) Connector.open(url, Connector.READ, true);
+                    stage = "setRequestMethod";
                     connection.setRequestMethod(HttpConnection.GET);
+                    stage = "getResponseCode";
                     int code = connection.getResponseCode();
+                    stage = "openInputStream";
                     in = connection.openInputStream();
+                    stage = "read response";
                     int total = 0;
-                    byte[] buffer = new byte[256];
+                    byte[] buffer = new byte[128];
                     int n;
-                    while ((n = in.read(buffer)) != -1 && total < 1024) {
-                        total += n;
-                    }
-                    setStatus("HTTPS response: " + code,
-                        "TLS + HTTPS succeeded. Bytes read: " + total);
+                    while ((n = in.read(buffer)) != -1 && total < 512) total += n;
+                    setStatus(scheme + " response: " + code,
+                        "Connected to example.com. Read bytes: " + total);
                 } catch (Throwable t) {
-                    setStatus("HTTPS failed", errorName(t));
+                    setStatus(scheme + " failed at " + stage,
+                        "URL: " + url + " | " + errorName(t));
                 } finally {
                     if (in != null) {
                         try { in.close(); } catch (Exception ignored) { }
@@ -148,34 +157,91 @@ public final class HardwareTestMidlet extends MIDlet
 
     private final class TestCanvas extends Canvas {
         private String lastKey = "No key pressed yet";
+        private int scrollOffset;
 
         protected void paint(Graphics g) {
             g.setColor(255, 255, 255);
             g.fillRect(0, 0, getWidth(), getHeight());
             g.setColor(0, 0, 0);
             g.drawString("AshaAI Hardware Test", 3, 3, Graphics.TOP | Graphics.LEFT);
-            g.drawString(status, 3, 25, Graphics.TOP | Graphics.LEFT);
-            drawWrapped(g, detail, 3, 48, getWidth() - 6);
-            g.drawString("Physical key event:", 3, getHeight() - 58,
+
+            Vector lines = new Vector();
+            int maxChars = Math.max(14, (getWidth() - 8) / 6);
+            appendWrapped(lines, status, maxChars);
+            lines.addElement("");
+            appendWrapped(lines, detail, maxChars);
+
+            int firstY = 23;
+            int footerY = getHeight() - 55;
+            int visibleLines = Math.max(1, (footerY - firstY) / 14);
+            int maxScroll = Math.max(0, lines.size() - visibleLines);
+            if (scrollOffset > maxScroll) scrollOffset = maxScroll;
+
+            int lineY = firstY;
+            int end = Math.min(lines.size(), scrollOffset + visibleLines);
+            for (int i = scrollOffset; i < end; i++) {
+                String line = (String) lines.elementAt(i);
+                if (line.length() > 0) {
+                    g.drawString(line, 3, lineY, Graphics.TOP | Graphics.LEFT);
+                }
+                lineY += 14;
+            }
+
+            g.drawString("Key: " + lastKey, 3, getHeight() - 49,
                 Graphics.TOP | Graphics.LEFT);
-            g.drawString(lastKey, 3, getHeight() - 40,
+            g.drawString("UP/DOWN: scroll  |  Menu: tests", 3, getHeight() - 31,
                 Graphics.TOP | Graphics.LEFT);
-            g.drawString("Menu: tests    Back: exit", 3, getHeight() - 20,
+            g.drawString("Back: exit", 3, getHeight() - 15,
                 Graphics.TOP | Graphics.LEFT);
         }
 
+        private void appendWrapped(Vector lines, String value, int maxChars) {
+            if (value == null || value.length() == 0) {
+                lines.addElement("");
+                return;
+            }
+            int start = 0;
+            while (start < value.length()) {
+                int newline = value.indexOf('\n', start);
+                int logicalEnd = newline < 0 ? value.length() : newline;
+                if (logicalEnd == start) {
+                    lines.addElement("");
+                    start++;
+                    continue;
+                }
+                int lineStart = start;
+                while (lineStart < logicalEnd) {
+                    int end = Math.min(logicalEnd, lineStart + maxChars);
+                    if (end < logicalEnd) {
+                        int split = value.lastIndexOf(' ', end);
+                        if (split > lineStart) end = split;
+                    }
+                    if (end <= lineStart) end = Math.min(logicalEnd, lineStart + maxChars);
+                    String line = value.substring(lineStart, end).trim();
+                    lines.addElement(line);
+                    lineStart = end;
+                    while (lineStart < logicalEnd && value.charAt(lineStart) == ' ') lineStart++;
+                }
+                start = logicalEnd + 1;
+            }
+        }
+
         protected void keyPressed(int keyCode) {
-            lastKey = "DOWN code=" + keyCode + " name=" + getKeyNameSafe(keyCode);
+            lastKey = "DOWN " + keyCode + " " + getKeyNameSafe(keyCode);
+            if (keyCode == UP) scrollOffset = Math.max(0, scrollOffset - 1);
+            else if (keyCode == DOWN) scrollOffset++;
             repaint();
         }
 
         protected void keyReleased(int keyCode) {
-            lastKey = "UP code=" + keyCode + " name=" + getKeyNameSafe(keyCode);
+            lastKey = "UP " + keyCode + " " + getKeyNameSafe(keyCode);
             repaint();
         }
 
         protected void keyRepeated(int keyCode) {
-            lastKey = "HELD/REPEAT code=" + keyCode + " name=" + getKeyNameSafe(keyCode);
+            lastKey = "HELD " + keyCode + " " + getKeyNameSafe(keyCode);
+            if (keyCode == UP) scrollOffset = Math.max(0, scrollOffset - 1);
+            else if (keyCode == DOWN) scrollOffset++;
             repaint();
         }
 
@@ -184,24 +250,13 @@ public final class HardwareTestMidlet extends MIDlet
             catch (Throwable t) { return "?"; }
         }
 
-        private void drawWrapped(Graphics g, String value, int x, int y, int width) {
-            String remaining = value;
-            int lineY = y;
-            while (remaining.length() > 0 && lineY < getHeight() - 65) {
-                int chars = Math.min(remaining.length(), Math.max(12, width / 6));
-                if (chars < remaining.length()) {
-                    int split = remaining.lastIndexOf(' ', chars);
-                    if (split > 0) chars = split;
-                }
-                g.drawString(remaining.substring(0, chars), x, lineY,
-                    Graphics.TOP | Graphics.LEFT);
-                remaining = remaining.substring(chars).trim();
-                lineY += 15;
-            }
-        }
-
         void clearKeyDisplay() {
             lastKey = "No key pressed yet";
+            repaint();
+        }
+
+        void resetScrollAndPaint() {
+            scrollOffset = 0;
             repaint();
         }
     }
