@@ -9,6 +9,7 @@ import javax.microedition.lcdui.Command;
 import javax.microedition.lcdui.CommandListener;
 import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Displayable;
+import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
 import javax.microedition.midlet.MIDlet;
 
@@ -31,7 +32,9 @@ public final class HardwareTestMidlet extends MIDlet
     private final Command audioInfoCommand = new Command("Audio capabilities", Command.SCREEN, 3);
     private final Command httpCommand = new Command("HTTP test", Command.SCREEN, 4);
     private final Command httpsCommand = new Command("HTTPS test", Command.SCREEN, 5);
-    private final Command clearCommand = new Command("Clear key display", Command.SCREEN, 6);
+    private final Command scrollUpCommand = new Command("Scroll log up", Command.SCREEN, 6);
+    private final Command scrollDownCommand = new Command("Scroll log down", Command.SCREEN, 7);
+    private final Command clearCommand = new Command("Clear key display", Command.SCREEN, 8);
     private final Command exitCommand = new Command("Exit", Command.EXIT, 9);
 
     protected void startApp() {
@@ -43,6 +46,8 @@ public final class HardwareTestMidlet extends MIDlet
             canvas.addCommand(audioInfoCommand);
             canvas.addCommand(httpCommand);
             canvas.addCommand(httpsCommand);
+            canvas.addCommand(scrollUpCommand);
+            canvas.addCommand(scrollDownCommand);
             canvas.addCommand(clearCommand);
             canvas.addCommand(exitCommand);
             canvas.setCommandListener(this);
@@ -79,6 +84,10 @@ public final class HardwareTestMidlet extends MIDlet
             runHttpTest(false);
         } else if (command == httpsCommand) {
             runHttpTest(true);
+        } else if (command == scrollUpCommand) {
+            if (canvas != null) canvas.scrollBy(-3);
+        } else if (command == scrollDownCommand) {
+            if (canvas != null) canvas.scrollBy(3);
         } else if (command == clearCommand) {
             if (canvas != null) canvas.clearKeyDisplay();
             setStatus("Ready", "Key display cleared. Press a key to identify it.");
@@ -158,24 +167,29 @@ public final class HardwareTestMidlet extends MIDlet
     private final class TestCanvas extends Canvas {
         private String lastKey = "No key pressed yet";
         private int scrollOffset;
+        private Font bodyFont = Font.getDefaultFont();
 
         protected void paint(Graphics g) {
             g.setColor(255, 255, 255);
             g.fillRect(0, 0, getWidth(), getHeight());
             g.setColor(0, 0, 0);
-            g.drawString("AshaAI Hardware Test", 3, 3, Graphics.TOP | Graphics.LEFT);
+            g.setFont(bodyFont);
+            g.drawString("AshaAI Hardware Test", 3, 2, Graphics.TOP | Graphics.LEFT);
 
             Vector lines = new Vector();
-            int maxChars = Math.max(14, (getWidth() - 8) / 6);
-            appendWrapped(lines, status, maxChars);
+            int textWidth = Math.max(20, getWidth() - 8);
+            appendWrapped(lines, status, bodyFont, textWidth);
             lines.addElement("");
-            appendWrapped(lines, detail, maxChars);
+            appendWrapped(lines, detail, bodyFont, textWidth);
 
-            int firstY = 23;
-            int footerY = getHeight() - 55;
-            int visibleLines = Math.max(1, (footerY - firstY) / 14);
+            int lineHeight = bodyFont.getHeight() + 2;
+            int firstY = bodyFont.getHeight() + 7;
+            int footerHeight = lineHeight * 3 + 5;
+            int footerY = getHeight() - footerHeight;
+            int visibleLines = Math.max(1, (footerY - firstY) / lineHeight);
             int maxScroll = Math.max(0, lines.size() - visibleLines);
             if (scrollOffset > maxScroll) scrollOffset = maxScroll;
+            if (scrollOffset < 0) scrollOffset = 0;
 
             int lineY = firstY;
             int end = Math.min(lines.size(), scrollOffset + visibleLines);
@@ -184,70 +198,133 @@ public final class HardwareTestMidlet extends MIDlet
                 if (line.length() > 0) {
                     g.drawString(line, 3, lineY, Graphics.TOP | Graphics.LEFT);
                 }
-                lineY += 14;
+                lineY += lineHeight;
             }
 
-            g.drawString("Key: " + lastKey, 3, getHeight() - 49,
-                Graphics.TOP | Graphics.LEFT);
-            g.drawString("UP/DOWN: scroll  |  Menu: tests", 3, getHeight() - 31,
-                Graphics.TOP | Graphics.LEFT);
-            g.drawString("Back: exit", 3, getHeight() - 15,
-                Graphics.TOP | Graphics.LEFT);
+            g.setClip(0, footerY - 2, getWidth(), footerHeight + 2);
+            String keyLine = fitText("Key: " + lastKey, bodyFont, textWidth);
+            g.drawString(keyLine, 3, footerY, Graphics.TOP | Graphics.LEFT);
+            String pageLine = "Log " + (scrollOffset + 1) + "-" +
+                Math.min(lines.size(), scrollOffset + visibleLines) + "/" + lines.size();
+            g.drawString(fitText(pageLine + "  UP/DOWN: scroll", bodyFont, textWidth),
+                3, footerY + lineHeight, Graphics.TOP | Graphics.LEFT);
+            g.drawString(fitText("Menu: tests    Back: exit", bodyFont, textWidth),
+                3, footerY + lineHeight * 2, Graphics.TOP | Graphics.LEFT);
+            g.setClip(0, 0, getWidth(), getHeight());
         }
 
-        private void appendWrapped(Vector lines, String value, int maxChars) {
+        /**
+         * Wrap against actual font pixel width, not an estimated character count.
+         * Long unbroken exception/class names are split as well.
+         */
+        private void appendWrapped(Vector lines, String value, Font font, int maxWidth) {
             if (value == null || value.length() == 0) {
                 lines.addElement("");
                 return;
             }
-            int start = 0;
-            while (start < value.length()) {
-                int newline = value.indexOf('\n', start);
+
+            int logicalStart = 0;
+            while (logicalStart < value.length()) {
+                int newline = value.indexOf('\n', logicalStart);
                 int logicalEnd = newline < 0 ? value.length() : newline;
-                if (logicalEnd == start) {
+
+                if (logicalEnd == logicalStart) {
                     lines.addElement("");
-                    start++;
+                    logicalStart++;
                     continue;
                 }
-                int lineStart = start;
+
+                int lineStart = logicalStart;
                 while (lineStart < logicalEnd) {
-                    int end = Math.min(logicalEnd, lineStart + maxChars);
-                    if (end < logicalEnd) {
-                        int split = value.lastIndexOf(' ', end);
-                        if (split > lineStart) end = split;
+                    int pos = lineStart;
+                    int lastSpace = -1;
+                    while (pos < logicalEnd) {
+                        String candidate = value.substring(lineStart, pos + 1);
+                        if (font.stringWidth(candidate) > maxWidth) break;
+                        if (value.charAt(pos) == ' ') lastSpace = pos;
+                        pos++;
                     }
-                    if (end <= lineStart) end = Math.min(logicalEnd, lineStart + maxChars);
-                    String line = value.substring(lineStart, end).trim();
-                    lines.addElement(line);
-                    lineStart = end;
+
+                    int lineEnd;
+                    if (pos >= logicalEnd) {
+                        lineEnd = logicalEnd;
+                    } else if (pos == lineStart) {
+                        // At least one character must be consumed for very narrow displays.
+                        lineEnd = lineStart + 1;
+                    } else if (lastSpace > lineStart) {
+                        lineEnd = lastSpace;
+                    } else {
+                        lineEnd = pos;
+                    }
+
+                    String line = value.substring(lineStart, lineEnd).trim();
+                    if (line.length() > 0) lines.addElement(line);
+                    lineStart = lineEnd;
                     while (lineStart < logicalEnd && value.charAt(lineStart) == ' ') lineStart++;
                 }
-                start = logicalEnd + 1;
+
+                logicalStart = logicalEnd + 1;
             }
         }
 
+        private String fitText(String value, Font font, int maxWidth) {
+            if (font.stringWidth(value) <= maxWidth) return value;
+            String suffix = "...";
+            int end = value.length();
+            while (end > 0 && font.stringWidth(value.substring(0, end) + suffix) > maxWidth) {
+                end--;
+            }
+            return value.substring(0, end) + suffix;
+        }
+
+        private int gameActionFor(int keyCode) {
+            try { return getGameAction(keyCode); }
+            catch (Throwable t) { return 0; }
+        }
+
+        private void moveScrollForKey(int keyCode) {
+            int action = gameActionFor(keyCode);
+            if (keyCode == UP || action == UP) scrollBy(-1);
+            else if (keyCode == DOWN || action == DOWN) scrollBy(1);
+        }
+
         protected void keyPressed(int keyCode) {
-            lastKey = "DOWN " + keyCode + " " + getKeyNameSafe(keyCode);
-            if (keyCode == UP) scrollOffset = Math.max(0, scrollOffset - 1);
-            else if (keyCode == DOWN) scrollOffset++;
+            int action = gameActionFor(keyCode);
+            if (keyCode == UP || keyCode == DOWN || action == UP || action == DOWN) {
+                moveScrollForKey(keyCode);
+                lastKey = "NAV " + keyCode;
+            } else {
+                lastKey = "DOWN " + keyCode + " " + getKeyNameSafe(keyCode);
+            }
             repaint();
         }
 
         protected void keyReleased(int keyCode) {
-            lastKey = "UP " + keyCode + " " + getKeyNameSafe(keyCode);
+            if (keyCode != UP && keyCode != DOWN) {
+                lastKey = "UP " + keyCode + " " + getKeyNameSafe(keyCode);
+            }
             repaint();
         }
 
         protected void keyRepeated(int keyCode) {
-            lastKey = "HELD " + keyCode + " " + getKeyNameSafe(keyCode);
-            if (keyCode == UP) scrollOffset = Math.max(0, scrollOffset - 1);
-            else if (keyCode == DOWN) scrollOffset++;
+            int action = gameActionFor(keyCode);
+            if (keyCode == UP || keyCode == DOWN || action == UP || action == DOWN) {
+                moveScrollForKey(keyCode);
+            } else {
+                lastKey = "HELD " + keyCode + " " + getKeyNameSafe(keyCode);
+            }
             repaint();
         }
 
         private String getKeyNameSafe(int code) {
             try { return getKeyName(code); }
             catch (Throwable t) { return "?"; }
+        }
+
+        void scrollBy(int amount) {
+            scrollOffset += amount;
+            if (scrollOffset < 0) scrollOffset = 0;
+            repaint();
         }
 
         void clearKeyDisplay() {
