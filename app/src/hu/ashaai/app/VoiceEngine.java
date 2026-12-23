@@ -28,7 +28,7 @@ public final class VoiceEngine {
     private static final int MAX_SPEECH_CHUNK_CHARS = 85;
     private static final int MAX_CONVERSATION_TURNS = 4;
     private static final int MAX_HISTORY_QUESTION_CHARS = 180;
-    private static final int MAX_HISTORY_ANSWER_CHARS = 260;
+    private static final int MAX_HISTORY_ANSWER_CHARS = 420;
 
     private final AppStatusListener listener;
     private volatile String apiKey;
@@ -372,7 +372,7 @@ public final class VoiceEngine {
             connection = (HttpConnection) Connector.open(url, Connector.READ, true);
             connection.setRequestMethod(HttpConnection.GET);
             connection.setRequestProperty("User-Agent",
-                "Mozilla/5.0 (Series40; AshaAI/0.6.0)");
+                "Mozilla/5.0 (Series40; AshaAI/0.6.4)");
             connection.setRequestProperty("Accept", "audio/mpeg, audio/*, */*");
             int code = connection.getResponseCode();
             if (code != HttpConnection.HTTP_OK) {
@@ -456,14 +456,19 @@ public final class VoiceEngine {
 
     private String requestTextAnswer(String key, String question, String model)
             throws Exception {
-        String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child. " +
+        String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child aged about 6-7. " +
             "This is an ongoing conversation. Use the earlier user and assistant turns " +
             "included in this request. Understand short follow-ups such as 'tell me more', " +
             "'why?', 'what about it?' and 'and then?' using the previous context. Do not " +
             "ask what the child means when the context makes it clear. Answer in Hungarian " +
-            "using simple words and at most two short sentences. Be warm, accurate and " +
-            "age-appropriate. Do not give dangerous instructions; for risky situations " +
-            "tell the child to ask a trusted adult. If you do not know, say so honestly. " +
+            "with simple, age-appropriate words and clear short sentences. Usually give " +
+            "4-6 short sentences, roughly 40-70 words: explain the answer, say why or how " +
+            "when useful, and add one simple example or interesting detail. Answer the " +
+            "question directly instead of giving only a one-line fact. Do not routinely " +
+            "tell the child to ask a parent. Recommend a trusted adult when the topic " +
+            "involves danger, health symptoms, personal information, adult-only decisions, " +
+            "or an activity that needs adult help. Never give dangerous instructions. " +
+            "If you are unsure, say so honestly. Keep each sentence easy to understand. " +
             "\n\nCurrent question: " + question;
         StringBuffer body = new StringBuffer();
         body.append("{\"contents\":[");
@@ -471,7 +476,7 @@ public final class VoiceEngine {
         if (hasHistory) body.append(",");
         body.append("{\"role\":\"user\",\"parts\":[");
         body.append("{\"text\":\"").append(jsonEscape(prompt)).append("\"}");
-        body.append("]}],\"generationConfig\":{\"maxOutputTokens\":120,");
+        body.append("]}],\"generationConfig\":{\"maxOutputTokens\":240,");
         body.append("\"temperature\":0.4}}");
         String response = postGemini(key, model, body.toString());
         int content = response.indexOf("\"content\"");
@@ -485,18 +490,21 @@ public final class VoiceEngine {
 
     private GeminiAnswer requestAnswer(String key, byte[] audio, String mime,
             String model) throws Exception {
-        String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child. " +
+        String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child aged about 6-7. " +
             "This is an ongoing conversation. Use the earlier user and assistant turns " +
             "included in this request. Understand short follow-ups using that context. " +
-            "Listen to the attached Hungarian audio question. First identify what the " +
-            "child said, then answer in Hungarian with simple words and at most two " +
-            "short sentences. Be warm, accurate and age-appropriate. Do not give " +
-            "dangerous instructions; for risky situations tell the child to ask a " +
-            "trusted adult. If you do not know, say so honestly. Return exactly two " +
-            "lines and nothing else: QUESTION: [a short accurate transcription of the " +
-            "child's question in Hungarian] and ANSWER: [your Hungarian answer]. " +
+            "Listen carefully to the attached Hungarian audio question. First identify " +
+            "what the child said, then answer in Hungarian with simple, age-appropriate " +
+            "words and clear short sentences. Usually give 4-6 short sentences, roughly " +
+            "40-70 words: explain the answer, say why or how when useful, and add one " +
+            "simple example or interesting detail. Answer the child's question directly. " +
+            "Do not routinely tell the child to ask a parent. Recommend a trusted adult " +
+            "when the topic involves danger, health symptoms, personal information, " +
+            "adult-only decisions, or an activity that needs adult help. Never give " +
+            "dangerous instructions. If you are unsure, say so honestly. Return exactly " +
+            "two lines and nothing else: QUESTION: [a short accurate transcription of " +
+            "the child's question in Hungarian] and ANSWER: [your Hungarian answer]. " +
             "Do not include the labels in the spoken answer.";
-
         StringBuffer body = new StringBuffer();
         body.append("{\"contents\":[");
         boolean hasHistory = appendConversationHistory(body);
@@ -506,7 +514,7 @@ public final class VoiceEngine {
         body.append("{\"inlineData\":{\"mimeType\":\"");
         body.append(jsonEscape(mime)).append("\",\"data\":\"");
         body.append(encodeBase64(audio)).append("\"}}]}],");
-        body.append("\"generationConfig\":{\"maxOutputTokens\":160,");
+        body.append("\"generationConfig\":{\"maxOutputTokens\":260,");
         body.append("\"temperature\":0.4}}");
 
         String response = postGemini(key, model, body.toString());
@@ -630,7 +638,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.6.3 Nokia-Asha-210");
+                "AshaAI-JavaME/0.6.4 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();
