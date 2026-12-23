@@ -7,27 +7,41 @@ import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.TextBox;
+import javax.microedition.lcdui.TextField;
 import javax.microedition.midlet.MIDlet;
 
+/**
+ * First real-device MVP. The temporary API-key editor is only for direct
+ * Gemini connectivity testing; the key is held in memory and never stored.
+ */
 public final class AshaAIMidlet extends MIDlet
         implements CommandListener, AppStatusListener {
     private AppCanvas canvas;
     private VoiceEngine engine;
+    private TextBox keyBox;
 
+    private final Command keyCommand =
+        new Command("Set Gemini API key", Command.SCREEN, 1);
     private final Command checkCommand =
-        new Command("Test connection", Command.SCREEN, 1);
+        new Command("Test Gemini", Command.SCREEN, 2);
     private final Command helloCommand =
-        new Command("Say hello", Command.SCREEN, 2);
+        new Command("Say hello", Command.SCREEN, 3);
     private final Command recordCommand =
-        new Command("Record question", Command.SCREEN, 3);
+        new Command("Record question", Command.SCREEN, 4);
     private final Command sendCommand =
-        new Command("Stop and send", Command.SCREEN, 4);
+        new Command("Stop and send", Command.SCREEN, 5);
+    private final Command saveKeyCommand =
+        new Command("Use key", Command.OK, 1);
+    private final Command cancelKeyCommand =
+        new Command("Cancel", Command.CANCEL, 2);
     private final Command exitCommand =
         new Command("Exit", Command.EXIT, 9);
 
     protected void startApp() {
         if (canvas == null) {
             canvas = new AppCanvas();
+            canvas.addCommand(keyCommand);
             canvas.addCommand(checkCommand);
             canvas.addCommand(helloCommand);
             canvas.addCommand(recordCommand);
@@ -49,11 +63,29 @@ public final class AshaAIMidlet extends MIDlet
     }
 
     public void commandAction(Command command, Displayable displayable) {
+        if (displayable == keyBox) {
+            if (command == saveKeyCommand) {
+                String value = keyBox.getString();
+                if (engine != null) engine.setApiKey(value);
+                keyBox.setString("");
+                keyBox = null;
+                Display.getDisplay(this).setCurrent(canvas);
+                onAppStatus("READY", "Key held in memory only");
+            } else if (command == cancelKeyCommand) {
+                keyBox.setString("");
+                keyBox = null;
+                Display.getDisplay(this).setCurrent(canvas);
+            }
+            return;
+        }
+
         if (command == exitCommand) {
             if (engine != null) engine.shutdown();
             notifyDestroyed();
+        } else if (command == keyCommand) {
+            openKeyEditor();
         } else if (command == checkCommand) {
-            engine.checkGateway();
+            engine.testGeminiConnection();
         } else if (command == helloCommand) {
             engine.sayHello();
         } else if (command == recordCommand) {
@@ -63,13 +95,21 @@ public final class AshaAIMidlet extends MIDlet
         }
     }
 
+    private void openKeyEditor() {
+        keyBox = new TextBox("Gemini API key", "", 256, TextField.PASSWORD);
+        keyBox.addCommand(saveKeyCommand);
+        keyBox.addCommand(cancelKeyCommand);
+        keyBox.setCommandListener(this);
+        Display.getDisplay(this).setCurrent(keyBox);
+    }
+
     public void onAppStatus(String state, String detail) {
         if (canvas != null) canvas.setState(state, detail);
     }
 
     private final class AppCanvas extends Canvas {
         private String state = "READY";
-        private String detail = "";
+        private String detail = "Set Gemini API key first";
         private Font font = Font.getDefaultFont();
 
         void setState(String nextState, String nextDetail) {
@@ -139,7 +179,6 @@ public final class AshaAIMidlet extends MIDlet
                 end--;
             }
             return value.substring(0, end) + "...";
-
         }
     }
 }

@@ -10,20 +10,22 @@ import javax.microedition.media.Manager;
 import javax.microedition.media.Player;
 import javax.microedition.media.control.RecordControl;
 
+/**
+ * Direct-to-Gemini proof-of-life path.
+ * The API key is supplied at runtime and kept in memory only.
+ * No Gemini key is embedded in the MIDlet or repository.
+ */
 public final class VoiceEngine {
-    private static final String GATEWAY =
-        "https://ashaai-tls-check.muzsielod.workers.dev";
-    /*
-     * Replaced in the delivered JAR with a per-device revocable token.
-     * The real token is never committed to the public repository.
-     */
-    private static final String DEVICE_TOKEN =
-        "ASHA_TOKEN_PLACEHOLDER_00000000000000000000";
-    private static final int MAX_RESPONSE_BYTES = 512 * 1024;
-    private static final int MAX_RECORDING_BYTES = 256 * 1024;
-    private static final int MAX_RECORDING_MS = 7000;
+    private static final String API_BASE =
+        "https://generativelanguage.googleapis.com/v1beta/models/";
+    private static final String TEXT_MODEL = "gemini-3.8-flash";
+    private static final String TTS_MODEL = "gemini-3.8-flash-tts";
+    private static final int MAX_HTTP_BYTES = 700 * 1024;
+    private static final int MAX_RECORDING_BYTES = 180 * 1024;
+    private static final int MAX_RECORDING_MS = 5000;
 
     private final AppStatusListener listener;
+    private volatile String apiKey;
     private volatile boolean busy;
     private volatile boolean recordingNow;
     private Player recorder;
@@ -33,27 +35,41 @@ public final class VoiceEngine {
 
     public VoiceEngine(AppStatusListener statusListener) {
         listener = statusListener;
-        status("READY", "");
+        status("READY", "Set Gemini API key first");
     }
 
-    public void checkGateway() {
+    public void setApiKey(String value) {
+        if (value == null) value = "";
+        apiKey = value.trim();
+        status(apiKey.length() > 0 ? "READY" : "ERROR",
+            apiKey.length() > 0 ? "Key held in memory only" : "API key is empty");
+    }
+
+    public void testGeminiConnection() {
         if (busy || recordingNow) return;
+        final String key = apiKey;
+        if (key == null || key.length() == 0) {
+            status("ERROR", "Set Gemini API key first");
+            return;
+        }
         busy = true;
-        status("CONNECTING", "");
+        status("CONNECTING", "Checking Google Gemini API");
         new Thread(new Runnable() {
             public void run() {
                 HttpConnection connection = null;
                 try {
+                    String url = API_BASE + TTS_MODEL;
                     connection = (HttpConnection) Connector.open(
-                        GATEWAY + "/health", Connector.READ, true);
+                        url, Connector.READ, true);
                     connection.setRequestMethod(HttpConnection.GET);
+                    connection.setRequestProperty("x-goog-api-key", key);
                     connection.setRequestProperty("User-Agent",
-                        "AshaAI-JavaME/0.1.0 Nokia-Asha-210");
+                        "AshaAI-JavaME/0.1.1 Nokia-Asha-210");
                     int code = connection.getResponseCode();
                     if (code == HttpConnection.HTTP_OK) {
-                        status("READY", "Gateway HTTPS OK");
+                        status("READY", "Gemini HTTPS and API key OK");
                     } else {
-                        status("ERROR", "Gateway HTTP " + code);
+                        status("ERROR", "Gemini HTTP " + code);
                     }
                 } catch (Throwable t) {
                     status("ERROR", errorName(t));
@@ -69,14 +85,18 @@ public final class VoiceEngine {
 
     public void sayHello() {
         if (busy || recordingNow) return;
+        final String key = apiKey;
+        if (key == null || key.length() == 0) {
+            status("ERROR", "Set Gemini API key first");
+            return;
+        }
         busy = true;
-        status("CONNECTING", "");
+        status("CONNECTING", "Asking Gemini to speak");
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    status("THINKING", "");
-                    byte[] audio = postForAudio("/v1/hello",
-                        "{}".getBytes("UTF-8"), "application/json");
+                    byte[] audio = requestSpeech(key,
+                        "Szia! Én vagyok AshaAI. Örülök, hogy hallak!");
                     playAudio(audio, "audio/wav");
                     status("READY", "");
                 } catch (Throwable t) {
@@ -90,8 +110,12 @@ public final class VoiceEngine {
 
     public void startRecording() {
         if (busy || recordingNow) return;
+        if (apiKey == null || apiKey.length() == 0) {
+            status("ERROR", "Set Gemini API key first");
+            return;
+        }
         busy = true;
-        status("CONNECTING", "");
+        status("CONNECTING", "Opening microphone");
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -113,7 +137,7 @@ public final class VoiceEngine {
                     recordingNow = true;
                     busy = false;
                     final int session = ++recordingSession;
-                    status("RECORDING", "");
+                    status("RECORDING", "Speak now; auto-stop after 5 seconds");
 
                     new Thread(new Runnable() {
                         public void run() {
@@ -136,10 +160,10 @@ public final class VoiceEngine {
 
     public synchronized void stopAndAsk() {
         if (!recordingNow || busy) return;
+        final String key = apiKey;
         busy = true;
         recordingNow = false;
-        status("THINKING", "");
-
+        status("THINKING", "Finishing question");
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -160,9 +184,11 @@ public final class VoiceEngine {
                         throw new Exception("Recorder did not report audio MIME type");
                     }
 
-                    status("CONNECTING", "");
-                    byte[] answer = postForAudio("/v1/ask", audio, mime);
-                    playAudio(answer, "audio/wav");
+                    status("THINKING", "Gemini is listening");
+                    String answer = requestAnswer(key, audio, mime);
+                    status("THINKING", "Preparing spoken answer");
+                    byte[] spoken = requestSpeech(key, answer);
+                    playAudio(spoken, "audio/wav");
                     status("READY", "");
                 } catch (Throwable t) {
                     status("ERROR", errorName(t));
@@ -175,41 +201,92 @@ public final class VoiceEngine {
         }).start();
     }
 
-    private byte[] postForAudio(String path, byte[] body, String contentType)
+    private byte[] requestSpeech(String key, String text) throws Exception {
+        StringBuffer body = new StringBuffer();
+        body.append("{\"contents\":[{\"role\":\"user\",\"parts\":[{");
+        body.append("\"text\":\"").append(jsonEscape(text)).append("\",");
+        body.append("\"speechMetadata\":{\"style\":");
+        body.append("\"warm, friendly, gentle Hungarian speech, clear pronunciation, ");
+        body.append("natural pace, like a kind and cheerful companion speaking to a child\"}");
+        body.append("}]}],");
+        body.append("\"generationConfig\":{");
+        body.append("\"responseModalities\":[\"AUDIO\"],");
+        body.append("\"speechConfig\":{\"voiceConfig\":{\"voice\":\"Leda\"}}");
+        body.append("}}");
+
+        String response = postGemini(key, TTS_MODEL, body.toString());
+        int inline = response.indexOf("\"inlineData\"");
+        if (inline < 0) throw new Exception("Gemini returned no audio");
+        String encoded = jsonStringValue(response, "data", inline);
+        if (encoded == null || encoded.length() == 0) {
+            throw new Exception("Gemini returned empty audio data");
+        }
+        byte[] audio = decodeBase64(encoded);
+        if (audio.length == 0 || audio.length > MAX_HTTP_BYTES) {
+            throw new Exception("Gemini audio size invalid: " + audio.length);
+        }
+        return audio;
+    }
+
+    private String requestAnswer(String key, byte[] audio, String mime)
+            throws Exception {
+        String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child. " +
+            "Listen to the attached Hungarian audio question. Answer in Hungarian, " +
+            "using simple words and at most two short sentences. Be warm, accurate " +
+            "and age-appropriate. Do not give dangerous instructions; for risky " +
+            "situations tell the child to ask a trusted adult. If unclear, ask them " +
+            "to repeat the question.";
+
+        StringBuffer body = new StringBuffer();
+        body.append("{\"contents\":[{\"role\":\"user\",\"parts\":[");
+        body.append("{\"text\":\"").append(jsonEscape(prompt)).append("\"},");
+        body.append("{\"inlineData\":{\"mimeType\":\"");
+        body.append(jsonEscape(mime)).append("\",\"data\":\"");
+        body.append(encodeBase64(audio)).append("\"}}]}],");
+        body.append("\"generationConfig\":{\"maxOutputTokens\":100,");
+        body.append("\"temperature\":0.4}}");
+
+        String response = postGemini(key, TEXT_MODEL, body.toString());
+        int content = response.indexOf("\"content\"");
+        int parts = content < 0 ? 0 : response.indexOf("\"parts\"", content);
+        String answer = jsonStringValue(response, "text", parts < 0 ? 0 : parts);
+        if (answer == null || answer.trim().length() == 0) {
+            throw new Exception("Gemini returned no answer text");
+        }
+        return answer.trim();
+    }
+
+    private String postGemini(String key, String model, String json)
             throws Exception {
         HttpConnection connection = null;
         OutputStream output = null;
         InputStream input = null;
         try {
+            String url = API_BASE + model + ":generateContent";
             connection = (HttpConnection) Connector.open(
-                GATEWAY + path, Connector.READ_WRITE, true);
+                url, Connector.READ_WRITE, true);
             connection.setRequestMethod(HttpConnection.POST);
+            connection.setRequestProperty("x-goog-api-key", key);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.1.0 Nokia-Asha-210");
-            connection.setRequestProperty("Authorization",
-                "Bearer " + DEVICE_TOKEN);
-            connection.setRequestProperty("Content-Type", contentType);
-            connection.setRequestProperty("Cache-Control", "no-store");
+                "AshaAI-JavaME/0.1.1 Nokia-Asha-210");
 
+            byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();
-            output.write(body);
+            output.write(request);
             output.flush();
             output.close();
             output = null;
 
             int code = connection.getResponseCode();
             if (code != HttpConnection.HTTP_OK) {
-                throw new Exception("Gateway HTTP " + code);
+                throw new Exception("Gemini HTTP " + code +
+                    " (" + connection.getResponseMessage() + ")");
             }
-
-            String responseType = connection.getType();
-            if (responseType != null &&
-                    responseType.toLowerCase().indexOf("audio/") != 0) {
-                throw new Exception("Unexpected response type: " + responseType);
-            }
-
             input = connection.openInputStream();
-            return readLimited(input, MAX_RESPONSE_BYTES);
+            byte[] bytes = readLimited(input, MAX_HTTP_BYTES);
+            return new String(bytes, "UTF-8");
         } finally {
             if (input != null) {
                 try { input.close(); } catch (Throwable ignored) { }
@@ -231,11 +308,120 @@ public final class VoiceEngine {
         while ((count = input.read(buffer)) != -1) {
             total += count;
             if (total > limit) {
-                throw new Exception("Server response exceeded size limit");
+                throw new Exception("Gemini response exceeded size limit");
             }
             result.write(buffer, 0, count);
         }
         return result.toByteArray();
+    }
+
+    private String jsonStringValue(String json, String key, int from) {
+        String marker = "\"" + key + "\"";
+        int pos = json.indexOf(marker, Math.max(0, from));
+        if (pos < 0) return null;
+        pos = json.indexOf(':', pos + marker.length());
+        if (pos < 0) return null;
+        pos++;
+        while (pos < json.length() && Character.isWhitespace(json.charAt(pos))) pos++;
+        if (pos >= json.length() || json.charAt(pos) != '"') return null;
+        pos++;
+
+        StringBuffer value = new StringBuffer();
+        boolean escaped = false;
+        while (pos < json.length()) {
+            char ch = json.charAt(pos++);
+            if (escaped) {
+                escaped = false;
+                if (ch == '"' || ch == '\\' || ch == '/') value.append(ch);
+                else if (ch == 'b') value.append('\b');
+                else if (ch == 'f') value.append('\f');
+                else if (ch == 'n') value.append('\n');
+                else if (ch == 'r') value.append('\r');
+                else if (ch == 't') value.append('\t');
+                else if (ch == 'u' && pos + 4 <= json.length()) {
+                    try {
+                        int code = Integer.parseInt(json.substring(pos, pos + 4), 16);
+                        value.append((char) code);
+                        pos += 4;
+                    } catch (Exception ignored) {
+                        return null;
+                    }
+                } else {
+                    value.append(ch);
+                }
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                return value.toString();
+            } else {
+                value.append(ch);
+            }
+        }
+        return null;
+    }
+
+    private String jsonEscape(String value) {
+        StringBuffer result = new StringBuffer();
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch == '"' || ch == '\\') {
+                result.append('\\').append(ch);
+            } else if (ch == '\n') {
+                result.append("\\n");
+            } else if (ch == '\r') {
+                result.append("\\r");
+            } else if (ch == '\t') {
+                result.append("\\t");
+            } else if (ch < 32) {
+                result.append(' ');
+            } else {
+                result.append(ch);
+            }
+        }
+        return result.toString();
+    }
+
+    private String encodeBase64(byte[] data) {
+        final char[] chars =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray();
+        StringBuffer out = new StringBuffer(((data.length + 2) / 3) * 4);
+        for (int i = 0; i < data.length; i += 3) {
+            int a = data[i] & 255;
+            int hasB = i + 1 < data.length ? 1 : 0;
+            int hasC = i + 2 < data.length ? 1 : 0;
+            int b = hasB == 1 ? data[i + 1] & 255 : 0;
+            int c = hasC == 1 ? data[i + 2] & 255 : 0;
+            out.append(chars[(a >> 2) & 63]);
+            out.append(chars[((a << 4) | (b >> 4)) & 63]);
+            out.append(hasB == 1 ? chars[((b << 2) | (c >> 6)) & 63] : '=');
+            out.append(hasC == 1 ? chars[c & 63] : '=');
+        }
+        return out.toString();
+    }
+
+    private byte[] decodeBase64(String value) throws Exception {
+        final String chars =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        byte[] decoded = new byte[(value.length() * 3) / 4 + 3];
+        int output = 0;
+        int accumulator = 0;
+        int bits = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch == '=') break;
+            if (ch <= ' ' || ch == '\r' || ch == '\n') continue;
+            int digit = chars.indexOf(ch);
+            if (digit < 0) throw new Exception("Invalid Base64 audio data");
+            accumulator = (accumulator << 6) | digit;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                decoded[output++] = (byte) ((accumulator >> bits) & 255);
+            }
+        }
+        byte[] result = new byte[output];
+        System.arraycopy(decoded, 0, result, 0, output);
+        return result;
     }
 
     private void playAudio(byte[] data, String mime) throws Exception {
@@ -246,15 +432,14 @@ public final class VoiceEngine {
         String stage = "creating audio player";
         try {
             player = Manager.createPlayer(new ByteArrayInputStream(data), mime);
-            if (player == null) throw new Exception("No playback player");
+            if (player == null) throw new Exception("No playback player for " + mime);
             stage = "realizing audio player";
             player.realize();
             stage = "starting audio player";
             player.start();
             status("SPEAKING", "");
-
             int waited = 0;
-            while (player.getState() == Player.STARTED && waited < 60000) {
+            while (player.getState() == Player.STARTED && waited < 30000) {
                 Thread.sleep(200);
                 waited += 200;
             }
@@ -282,6 +467,7 @@ public final class VoiceEngine {
         }
         releaseRecorder();
         recording = null;
+        apiKey = null;
     }
 
     private void releaseRecorder() {

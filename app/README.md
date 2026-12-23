@@ -1,50 +1,42 @@
-# AshaAI — first real-device MVP
+# AshaAI — direct Gemini proof-of-life build
 
-This is the actual voice application, separate from the temporary hardware diagnostic MIDlet.
+This is a temporary real-device build intended to prove that the Nokia Asha 210 can call Gemini over HTTPS and play Gemini-generated speech.
 
-## What works in this first slice
+## Why this build calls Google directly
 
-- Test connection: direct HTTPS GET from the handset to the deployed AshaAI Cloudflare Worker.
-- Say hello: requests a short Hungarian greeting synthesized by Gemini TTS and plays the returned WAV through the handset.
-- Record question: records up to seven seconds with JSR-135.
-- Stop and send: sends the captured bytes and the handset-reported MIME type to the Worker. Gemini audio understanding creates a short Hungarian child-appropriate answer; Gemini TTS speaks it back.
-- No transcript is displayed.
-- The microphone recording and generated response are held in memory only. They are not written to persistent storage or logged by the application.
+The earlier app used one Cloudflare Workers hostname for both Test connection and Say hello. Both failed with Nokia Java ME `IOException: 60` before an HTTP response. The handset did receive HTTP 403 from `generativelanguage.googleapis.com` in the earlier unauthenticated HTTPS test, which proves that this Google API hostname completed TLS and returned HTTP.
 
-The menu commands are temporary controls for the first hardware test. After network, recording and playback are proven together, the interaction can be simplified and mapped to a suitable key delivered to MIDlets. The handset's Facebook key has not yet been shown to generate a Java ME key event.
+This build bypasses the Cloudflare gateway for the initial Gemini test. It sends requests directly to `https://generativelanguage.googleapis.com/v1beta/`. The Cloudflare Worker remains in the repository as a future gateway candidate, but it is not used by this test MIDlet.
+
+## What it does
+
+- **Set Gemini API key:** opens a password field. The key is held only in memory for the current MIDlet session and is cleared on exit. It is not written to RMS, a file, or the JAR.
+- **Test Gemini:** performs an authenticated GET to the TTS model resource. This tests the same Google HTTPS host and checks the key/model access.
+- **Say hello:** requests a very short Hungarian greeting from `gemini-3.8-flash-tts`, downloads the returned WAV data, and plays it through JSR-135.
+- **Record question / Stop and send:** captures up to five seconds and sends the bytes to `gemini-3.8-flash` as inline audio, then speaks the short Hungarian response using the TTS model.
+- No transcript is displayed and no audio is written to persistent storage.
+
+## Security limitation
+
+This direct-to-Gemini route is for a personal proof-of-life test only. Although the key is not stored in the JAR or persistent phone storage, it must be present in device memory and is sent to Google in an HTTPS request header. Anyone with sufficient access to the running device could potentially recover it. Do not distribute this build to children or other users. For the final app, the API key must return to a server-side gateway whose HTTPS hostname has been tested on this handset.
+
+## API setup
+
+1. Create a Gemini API key in Google AI Studio: https://aistudio.google.com/app/apikey
+2. Install and launch AshaAI.
+3. Choose **Set Gemini API key** and enter the key in the password field.
+4. Choose **Test Gemini**. A successful result should show `Gemini HTTPS and API key OK`.
+5. Choose **Say hello**. The requested WAV is a short Hungarian phrase.
+
+Do not paste the key into chat, GitHub source, or any public issue.
+
+## Models and audio
+
+- Speech understanding: `gemini-3.8-flash` (input audio).
+- Speech output: `gemini-3.8-flash-tts` (complete WAV by default, 16-bit PCM, 24 kHz, mono).
+
+The actual microphone codec still needs to be checked against the handset's recorded MIME type. If the codec is not one of Gemini's supported input formats, the question path will report an HTTP/API error and we will decide whether to transcode on-device or use a server-side audio conversion service.
 
 ## Build
 
-Run on Linux/macOS with JDK 17, curl and unzip:
-
-    bash ./app/build.sh
-
-The build produces app/dist/AshaAI.jar and AshaAI.jad. It targets CLDC 1.1 / MIDP 2.0 and pre-verifies the classes. The compile-only JSR-135 declarations come from the hardware test project and are not packaged.
-
-## Cloudflare Worker setup
-
-The Worker source is in cloudflare/worker.js. It is deployed to:
-
-    https://ashaai-tls-check.muzsielod.workers.dev
-
-Required Worker secrets:
-- ASHA_DEVICE_TOKEN: a revocable per-device bearer token; created for the delivered test JAR.
-- GEMINI_API_KEY: your Gemini Developer API key. Add it in Cloudflare Dashboard → Workers & Pages → ashaai-tls-check → Settings → Variables and Secrets → Add secret.
-
-Never put the Gemini API key in the JAR, Java source or public repository. Do not send it in chat.
-
-## Gemini models and cost
-
-- Speech understanding: gemini-3.8-flash.
-- Speech synthesis: gemini-3.8-flash-tts.
-- The TTS model currently has no free usage allowance. A short greeting is a small paid request, but the account needs the relevant Gemini API access and billing enabled. Check the current Google price sheet before repeated testing.
-
-## First hardware test
-
-1. Install AshaAI.jar.
-2. Run Test connection. It should show the READY state; this tests direct HTTPS to the actual Worker host.
-3. After adding GEMINI_API_KEY as a Cloudflare secret, choose Say hello. The phone should speak a short Hungarian greeting.
-4. Only after that succeeds, test Record question, speak for 2–4 seconds, then choose Stop and send.
-5. If the recording request fails with HTTP 415, send the exact recorded MIME reported in the diagnostic app; the current Gemini audio endpoint accepts common AAC, FLAC, MP3, M4A, MP4, OGG, PCM, WAV and WebM formats, but not every proprietary handset codec.
-
-The app never falls back to plaintext HTTP.
+Run `bash ./app/build.sh` with JDK 17, curl and unzip. Output is written to `app/dist/`.
