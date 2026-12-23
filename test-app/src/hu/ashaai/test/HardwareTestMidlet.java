@@ -165,7 +165,7 @@ public final class HardwareTestMidlet extends MIDlet
     }
 
     /**
-     * Probes independent HTTPS hosts. A response code proves that the
+     * Probes independent HTTPS hosts and the exact Gemini API origin. A response code proves that the
      * handset completed TLS and received an HTTP response from that host.
      * SecurityInfo is collected separately so its failure does not turn a
      * successful HTTPS request into a false negative.
