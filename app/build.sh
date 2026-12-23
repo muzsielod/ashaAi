@@ -124,7 +124,7 @@ if jar tf "$APP_JAR" | grep -q '^javax/microedition/media/'; then echo "JSR-135 
 for required in greeting fallback sun dog cat rain heart stranger school; do
     jar tf "$APP_JAR" | grep -q "^audio/hu/$required.mp3$"
 done
-for class in hu.ashaai.app.AshaAIMidlet hu.ashaai.app.OfflineBrain; do
+for class in hu.ashaai.app.AshaAIMidlet hu.ashaai.app.OfflineBrain hu.ashaai.app.VoiceEngine; do
     CLASS_INFO="$(javap -verbose -classpath "$APP_JAR" "$class")"
     MAJOR="$(awk '/major version:/ { print $3 }' <<<"$CLASS_INFO")"
     MINOR="$(awk '/minor version:/ { print $3 }' <<<"$CLASS_INFO")"

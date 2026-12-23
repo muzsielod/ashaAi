@@ -1,44 +1,35 @@
-# AshaAI Mini — offline Hungarian child-friendly voice companion (v0.4.0)
+# AshaAI 0.5.0 — Gemini voice input + offline fallback
 
-AshaAI Mini is a fully offline Java ME application for the Nokia Asha 210. It does not connect to Gemini, Cloudflare, an external server, or any other online service.
+This build restores the direct Java ME → Gemini HTTPS path while retaining the offline Hungarian answer pack.
 
-## What this version does
+## Online voice question
 
-- Accepts short Hungarian questions typed on the phone's QWERTY keyboard.
-- Uses a local Hungarian keyword matcher to select from a growing collection of child-friendly answers.
-- Speaks answers using a bundled neural Hungarian voice (Piper Anna, medium quality).
-- Works without Wi-Fi, mobile data, API keys, subscriptions, recording permission, or network permissions.
-- Stores no questions, recordings, or personal data.
+1. Open Options → Set Gemini API key and paste the key from Google AI Studio.
+2. Return to the main screen.
+3. Hold the SPACE key while asking a short question in Hungarian.
+4. Release SPACE to stop recording and send the audio to Gemini.
+5. The generated Hungarian answer is displayed in a scrollable answer field.
 
-## Controls
+The app records for at most 5 seconds and limits the recording buffer to 180 KiB. Audio is held in memory and sent directly to Google's Gemini API over HTTPS; the app does not save the recording as a local file. The API key is held in memory only and is cleared when the MIDlet exits.
 
-- Center Select key opens the question field.
-- QWERTY spacebar also opens the question field.
-- Left softkey: Options. Native MIDP SCREEN command, kept on the left.
-- Right softkey: Exit. Native MIDP EXIT command, kept on the right.
+The request uses gemini-3.1-flash-lite, with gemini-3.5-flash-lite as a fallback for retryable server or capacity errors. The model generates the answer; it is not selected from the prepared FAQ list. The free Gemini API tier is subject to Google's quotas, availability, supported regions, and data-use terms.
 
-## Topics
+## Important speech-output limitation
 
-The expanded knowledge set covers greetings, numbers, simple arithmetic, the Sun, Moon, Earth, space, weather, rainbows, plants, volcanoes, dinosaurs, pets, wild animals, insects, birds, fish, the human body, sleep, food, school, feelings, hygiene, road safety, fire safety, and what to do if approached by an unknown adult.
+This build receives Gemini's generated answer as text. It does not send that answer to Gemini TTS: Google's current Gemini TTS pricing lists no free usage allowance. We are not enabling a potentially billable TTS request by default. Offline prepared answers can still be spoken using the bundled Piper Anna clips.
 
-Answers are intentionally short and suitable for roughly ages 6–7. The matcher is still a small offline FAQ/intent system, not a general-purpose language model. Unknown or ambiguous questions receive a spoken fallback rather than a fabricated answer.
+## Offline mode
 
-## Voice
+Use Options → Offline: ask by text, or choose the greeting, joke, or riddle. These answers work without a network connection and use the bundled Hungarian neural voice clips.
 
-The voice clips are generated at build time with Piper's local neural Hungarian Anna voice (medium quality, 22.05 kHz), then encoded as mono MP3 and bundled in the JAR. The Nokia only plays the finished audio; it does not run the neural TTS model. The Piper model is approximately 63 MB but is not included in the phone installation package.
+## Controls and compatibility
 
-Piper engine: GPL-3.0. The Anna voice model card identifies the voice as Hungarian medium quality, with a CC0 dataset; the voice repository identifies the model as MIT licensed. Review upstream voice licensing before redistribution.
+- Hold SPACE to record; release to send.
+- The center Select key is not intercepted. Native left Options and right Exit softkeys are preserved.
+- Java ME target: CLDC 1.1 / MIDP 2.0.
+- JSR-135 classes are compile-time API stubs only; the handset supplies its own Mobile Media API implementation.
+- No Gemini API key is embedded in the JAR or source repository.
 
-## Important limitation
+## Known test requirements
 
-This release speaks answers, but does not yet understand arbitrary spoken questions. Questions are typed. A later stage can investigate compact offline speech recognition, subject to the Asha 210's memory and microphone codec limitations.
-
-## Build
-
-Requirements: JDK 17, curl, unzip, Python 3, pip, and FFmpeg with MP3 encoding.
-
-Run bash ./app/build.sh.
-
-The script downloads Piper and the Hungarian voice model for build-time use, generates the spoken clips, compiles for CLDC 1.1 / MIDP 2.0, pre-verifies the classes, packages the audio clips, and writes the JAR, JAD, and SHA-256 checksums to app/dist/.
-
-The neural model and Piper engine are not shipped in the MIDlet. Only compressed audio answers are installed on the phone.
+The actual handset's RecordControl.getContentType() value is included in the on-screen status before upload. Gemini accepts only its documented audio MIME formats; if the Nokia records an unsupported format, the next step is to identify whether the handset can be asked to capture a supported encoding or whether a lightweight conversion is possible. The new build has not yet been verified on the physical phone.

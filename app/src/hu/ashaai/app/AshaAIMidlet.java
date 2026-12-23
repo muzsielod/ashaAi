@@ -15,31 +15,32 @@ import javax.microedition.lcdui.TextField;
 import javax.microedition.midlet.MIDlet;
 
 /**
- * Fully offline Hungarian question-and-answer companion for Nokia Asha 210.
- * Questions are entered with the phone keyboard; answers are spoken from
- * bundled Hungarian audio clips. No network or microphone permission is used.
+ * Hybrid AshaAI for Nokia Asha 210.
+ * Hold SPACE to record a Hungarian question; release to send it to Gemini.
+ * The API key is held in memory only. Offline prepared answers remain available.
  */
 public final class AshaAIMidlet extends MIDlet
         implements CommandListener, AppStatusListener {
     private AppCanvas canvas;
+    private VoiceEngine engine;
     private OfflineBrain brain;
+    private TextBox keyBox;
     private TextBox questionBox;
+    private TextBox answerBox;
     private List optionsList;
+    private Alert errorAlert;
     private Alert infoAlert;
 
-    // Keep the Nokia's native softkey placement unchanged.
-    private final Command optionsCommand =
-        new Command("Options", Command.SCREEN, 1);
-    private final Command exitCommand =
-        new Command("Exit", Command.EXIT, 9);
-    private final Command backCommand =
-        new Command("Back", Command.BACK, 2);
-    private final Command askCommand =
-        new Command("Ask", Command.OK, 1);
-    private final Command cancelCommand =
-        new Command("Cancel", Command.CANCEL, 2);
-    private final Command dismissCommand =
-        new Command("OK", Command.OK, 1);
+    // Preserve native Series 40 softkey placement.
+    private final Command optionsCommand = new Command("Options", Command.SCREEN, 1);
+    private final Command exitCommand = new Command("Exit", Command.EXIT, 9);
+    private final Command backCommand = new Command("Back", Command.BACK, 2);
+    private final Command saveKeyCommand = new Command("Use key", Command.OK, 1);
+    private final Command pasteKeyCommand = new Command("Paste key", Command.SCREEN, 2);
+    private final Command hideKeyCommand = new Command("Hide key", Command.SCREEN, 2);
+    private final Command cancelKeyCommand = new Command("Cancel", Command.CANCEL, 3);
+    private final Command askCommand = new Command("Ask", Command.OK, 1);
+    private final Command dismissCommand = new Command("OK", Command.OK, 1);
 
     protected void startApp() {
         if (canvas == null) {
@@ -47,6 +48,7 @@ public final class AshaAIMidlet extends MIDlet
             canvas.addCommand(optionsCommand);
             canvas.addCommand(exitCommand);
             canvas.setCommandListener(this);
+            engine = new VoiceEngine(this);
             brain = new OfflineBrain(this);
         }
         Display.getDisplay(this).setCurrent(canvas);
@@ -54,14 +56,35 @@ public final class AshaAIMidlet extends MIDlet
     }
 
     protected void pauseApp() {
+        if (engine != null) engine.pause();
         if (brain != null) brain.pause();
     }
 
     protected void destroyApp(boolean unconditional) {
+        if (engine != null) engine.shutdown();
         if (brain != null) brain.shutdown();
     }
 
     public void commandAction(Command command, Displayable displayable) {
+        if (displayable == keyBox) {
+            if (command == saveKeyCommand) {
+                String value = keyBox.getString();
+                if (engine != null) engine.setApiKey(value);
+                keyBox.setString("");
+                keyBox = null;
+                Display.getDisplay(this).setCurrent(canvas);
+            } else if (command == pasteKeyCommand) {
+                prepareNativePaste();
+            } else if (command == hideKeyCommand) {
+                setKeyPasteMode(false);
+            } else if (command == cancelKeyCommand || command == backCommand) {
+                keyBox.setString("");
+                keyBox = null;
+                Display.getDisplay(this).setCurrent(canvas);
+            }
+            return;
+        }
+
         if (displayable == questionBox) {
             if (command == askCommand) {
                 String question = questionBox.getString();
@@ -69,8 +92,16 @@ public final class AshaAIMidlet extends MIDlet
                 questionBox = null;
                 Display.getDisplay(this).setCurrent(canvas);
                 if (brain != null) brain.answer(question);
-            } else if (command == cancelCommand || command == backCommand) {
+            } else if (command == cancelKeyCommand || command == backCommand) {
                 questionBox = null;
+                Display.getDisplay(this).setCurrent(canvas);
+            }
+            return;
+        }
+
+        if (displayable == answerBox) {
+            if (command == dismissCommand || command == backCommand) {
+                answerBox = null;
                 Display.getDisplay(this).setCurrent(canvas);
             }
             return;
@@ -81,16 +112,19 @@ public final class AshaAIMidlet extends MIDlet
                 int selected = optionsList.getSelectedIndex();
                 optionsList = null;
                 Display.getDisplay(this).setCurrent(canvas);
-
                 if (selected == 0) {
-                    openQuestionBox();
+                    openKeyEditor();
                 } else if (selected == 1) {
-                    brain.playGreeting();
+                    engine.testGeminiConnection();
                 } else if (selected == 2) {
-                    brain.playJoke();
+                    openOfflineQuestionBox();
                 } else if (selected == 3) {
-                    brain.playRiddle();
+                    brain.playGreeting();
                 } else if (selected == 4) {
+                    brain.playJoke();
+                } else if (selected == 5) {
+                    brain.playRiddle();
+                } else if (selected == 6) {
                     showInfoAlert();
                 }
             } else if (command == backCommand) {
@@ -100,8 +134,9 @@ public final class AshaAIMidlet extends MIDlet
             return;
         }
 
-        if (displayable == infoAlert) {
-            if (command == dismissCommand) {
+        if (displayable == errorAlert || displayable == infoAlert) {
+            if (command == dismissCommand || command == backCommand) {
+                errorAlert = null;
                 infoAlert = null;
                 Display.getDisplay(this).setCurrent(canvas);
             }
@@ -118,39 +153,93 @@ public final class AshaAIMidlet extends MIDlet
     }
 
     private void exitApp() {
+        if (engine != null) engine.shutdown();
         if (brain != null) brain.shutdown();
         notifyDestroyed();
     }
 
     private void openOptions() {
-        optionsList = new List("AshaAI Mini", List.IMPLICIT);
-        optionsList.append("Ask a question", null);
-        optionsList.append("Test voice", null);
-        optionsList.append("Tell me a joke", null);
-        optionsList.append("Ask a riddle", null);
-        optionsList.append("About AshaAI Mini", null);
+        optionsList = new List("AshaAI", List.IMPLICIT);
+        optionsList.append("Set Gemini API key", null);
+        optionsList.append("Test Gemini connection", null);
+        optionsList.append("Offline: ask by text", null);
+        optionsList.append("Offline: greeting", null);
+        optionsList.append("Offline: joke", null);
+        optionsList.append("Offline: riddle", null);
+        optionsList.append("About this version", null);
         optionsList.addCommand(backCommand);
         optionsList.setCommandListener(this);
         Display.getDisplay(this).setCurrent(optionsList);
     }
 
-    private void openQuestionBox() {
-        questionBox = new TextBox("Ask in Hungarian", "", 120, TextField.ANY);
+    private void openKeyEditor() {
+        keyBox = new TextBox("Gemini API key", "", 256, TextField.PASSWORD);
+        keyBox.addCommand(saveKeyCommand);
+        keyBox.addCommand(pasteKeyCommand);
+        keyBox.addCommand(cancelKeyCommand);
+        keyBox.setCommandListener(this);
+        Display.getDisplay(this).setCurrent(keyBox);
+    }
+
+    private void prepareNativePaste() {
+        if (keyBox == null) return;
+        keyBox.setString("");
+        setKeyPasteMode(true);
+        Alert alert = new Alert("Paste Gemini key",
+            "Paste mode is enabled. Close this message, then use the phone's " +
+            "own Paste option in the key field. The key will be visible. " +
+            "Choose Use key when finished.", null, AlertType.INFO);
+        alert.setTimeout(Alert.FOREVER);
+        Display.getDisplay(this).setCurrent(alert, keyBox);
+    }
+
+    private void setKeyPasteMode(boolean enabled) {
+        if (keyBox == null) return;
+        keyBox.setConstraints(enabled ? TextField.ANY : TextField.PASSWORD);
+        keyBox.setTitle(enabled ? "Paste Gemini API key" : "Gemini API key");
+        if (enabled) {
+            keyBox.removeCommand(pasteKeyCommand);
+            keyBox.addCommand(hideKeyCommand);
+        } else {
+            keyBox.removeCommand(hideKeyCommand);
+            keyBox.addCommand(pasteKeyCommand);
+        }
+    }
+
+    private void openOfflineQuestionBox() {
+        questionBox = new TextBox("Offline Hungarian question", "", 120, TextField.ANY);
         questionBox.addCommand(askCommand);
-        questionBox.addCommand(cancelCommand);
+        questionBox.addCommand(cancelKeyCommand);
         questionBox.setCommandListener(this);
         Display.getDisplay(this).setCurrent(questionBox);
     }
 
+    private void showAnswerBox(String answer) {
+        String value = answer == null ? "" : answer;
+        answerBox = new TextBox("Gemini answer", value, 1200, TextField.UNEDITABLE);
+        answerBox.addCommand(dismissCommand);
+        answerBox.setCommandListener(this);
+        Display.getDisplay(this).setCurrent(answerBox);
+    }
+
+    private void showErrorAlert(String detail) {
+        String message = detail == null || detail.length() == 0
+            ? "An unknown error occurred." : detail;
+        errorAlert = new Alert("AshaAI error", message, null, AlertType.ERROR);
+        errorAlert.addCommand(dismissCommand);
+        errorAlert.setCommandListener(this);
+        errorAlert.setTimeout(Alert.FOREVER);
+        Display.getDisplay(this).setCurrent(errorAlert, canvas);
+    }
+
     private void showInfoAlert() {
-        infoAlert = new Alert(
-            "AshaAI Mini",
-            "AshaAI Mini works offline. Type a short Hungarian question " +
-            "and it will choose a local answer and speak it. This first " +
-            "version understands a small set of topics; it does not yet " +
-            "recognize spoken questions.",
-            null,
-            AlertType.INFO);
+        infoAlert = new Alert("AshaAI Mini",
+            "Hold SPACE while speaking Hungarian, then release to send the " +
+            "recording to Gemini. The API key stays in memory only. This " +
+            "build receives Gemini's generated answer as text. Gemini TTS " +
+            "has no free usage allowance, so online spoken replies are not " +
+            "enabled. Offline prepared answers can still be spoken.",
+            null, AlertType.INFO);
         infoAlert.addCommand(dismissCommand);
         infoAlert.setCommandListener(this);
         infoAlert.setTimeout(Alert.FOREVER);
@@ -161,25 +250,22 @@ public final class AshaAIMidlet extends MIDlet
         final Display display = Display.getDisplay(this);
         display.callSerially(new Runnable() {
             public void run() {
-                if (canvas != null) canvas.setState(state, detail);
+                if (canvas != null) {
+                    if ("ANSWER".equals(state)) {
+                        canvas.setState("READY", "Gemini answered. Hold SPACE to ask again.");
+                        showAnswerBox(detail);
+                    } else {
+                        canvas.setState(state, detail);
+                    }
+                }
                 if ("ERROR".equals(state)) showErrorAlert(detail);
             }
         });
     }
 
-    private void showErrorAlert(String detail) {
-        String message = detail == null || detail.length() == 0
-            ? "An unknown error occurred." : detail;
-        infoAlert = new Alert("AshaAI", message, null, AlertType.ERROR);
-        infoAlert.addCommand(dismissCommand);
-        infoAlert.setCommandListener(this);
-        infoAlert.setTimeout(Alert.FOREVER);
-        Display.getDisplay(this).setCurrent(infoAlert, canvas);
-    }
-
     private final class AppCanvas extends Canvas {
         private String state = "READY";
-        private String detail = "Works without internet";
+        private String detail = "Set key in Options; hold SPACE to talk";
         private final Font font = Font.getDefaultFont();
         private final Font titleFont =
             Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE);
@@ -194,30 +280,16 @@ public final class AshaAIMidlet extends MIDlet
         }
 
         protected void keyPressed(int keyCode) {
-            if (isAskKey(keyCode) && !askKeyDown) {
+            if (keyCode == ' ' && !askKeyDown) {
                 askKeyDown = true;
-                Display.getDisplay(AshaAIMidlet.this).callSerially(
-                    new Runnable() {
-                        public void run() {
-                            if (Display.getDisplay(AshaAIMidlet.this).getCurrent()
-                                    == canvas) {
-                                openQuestionBox();
-                            }
-                        }
-                    });
+                if (engine != null) engine.startRecording();
             }
         }
 
         protected void keyReleased(int keyCode) {
-            if (isAskKey(keyCode)) askKeyDown = false;
-        }
-
-        private boolean isAskKey(int keyCode) {
-            if (keyCode == ' ' || keyCode == -5 || keyCode == FIRE) return true;
-            try {
-                return getGameAction(keyCode) == FIRE;
-            } catch (IllegalArgumentException ignored) {
-                return false;
+            if (keyCode == ' ' && askKeyDown) {
+                askKeyDown = false;
+                if (engine != null) engine.stopAndAsk();
             }
         }
 
@@ -231,7 +303,7 @@ public final class AshaAIMidlet extends MIDlet
 
             g.setColor(24, 39, 55);
             g.setFont(titleFont);
-            String title = "AshaAI Mini";
+            String title = "AshaAI";
             g.drawString(title, cx - titleFont.stringWidth(title) / 2,
                 8, Graphics.TOP | Graphics.LEFT);
 
@@ -240,25 +312,22 @@ public final class AshaAIMidlet extends MIDlet
             if (diameter < 52) diameter = Math.max(40, width - 24);
             int cy = height / 2 - 12;
 
-            if ("SPEAKING".equals(state)) {
-                g.setColor(45, 139, 99);
-            } else if ("THINKING".equals(state) || "CONNECTING".equals(state)) {
+            if ("RECORDING".equals(state)) g.setColor(196, 54, 54);
+            else if ("CONNECTING".equals(state) || "THINKING".equals(state)) {
                 g.setColor(220, 143, 38);
-            } else if ("ERROR".equals(state)) {
-                g.setColor(170, 45, 45);
-            } else {
-                g.setColor(44, 104, 160);
-            }
+            } else if ("SPEAKING".equals(state)) g.setColor(45, 139, 99);
+            else if ("ERROR".equals(state)) g.setColor(170, 45, 45);
+            else g.setColor(44, 104, 160);
             g.fillArc(cx - diameter / 2, cy - diameter / 2,
                 diameter, diameter, 0, 360);
 
             g.setColor(255, 255, 255);
             g.setFont(buttonFont);
             String buttonLabel = "ASK";
-            if ("SPEAKING".equals(state)) buttonLabel = "TALK";
-            else if ("THINKING".equals(state) || "CONNECTING".equals(state)) {
+            if ("RECORDING".equals(state)) buttonLabel = "TALK";
+            else if ("CONNECTING".equals(state) || "THINKING".equals(state)) {
                 buttonLabel = "WAIT";
-            }
+            } else if ("SPEAKING".equals(state)) buttonLabel = "PLAY";
             g.drawString(buttonLabel,
                 cx - buttonFont.stringWidth(buttonLabel) / 2,
                 cy - buttonFont.getHeight() / 2,
@@ -266,7 +335,7 @@ public final class AshaAIMidlet extends MIDlet
 
             g.setColor(35, 48, 62);
             g.setFont(font);
-            String hint = "Select or SPACE: ask";
+            String hint = "Hold SPACE to talk";
             hint = fitText(hint, width - 12);
             g.drawString(hint, cx - font.stringWidth(hint) / 2,
                 cy + diameter / 2 + 9, Graphics.TOP | Graphics.LEFT);
@@ -280,8 +349,9 @@ public final class AshaAIMidlet extends MIDlet
             }
 
             g.setFont(font);
-            g.drawString("OFFLINE",
-                cx - font.stringWidth("OFFLINE") / 2,
+            String footer = "GEMINI / OFFLINE";
+            g.drawString(footer,
+                cx - font.stringWidth(footer) / 2,
                 height - font.getHeight() - 4,
                 Graphics.TOP | Graphics.LEFT);
         }
