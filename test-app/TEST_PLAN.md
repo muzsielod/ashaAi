@@ -18,31 +18,27 @@ Record: install success / failure and any exact phone error.
 2. Press and release several keyboard keys; confirm DOWN and UP events appear.
 3. Press and hold a normal key; check for repeat events.
 4. Press and release the dedicated Facebook key.
-5. If it does nothing, return to the home screen and press the Facebook key once. Record what the firmware launches.
+5. Also test the camera shortcut key.
+6. If either does nothing, return to the home screen and test its normal system action.
 
-Interpretation:
-- If ordinary keys produce DOWN/UP but Facebook produces no event, the firmware likely reserves or filters the Facebook key while the MIDlet is foregrounded.
-- If Facebook produces events, record both numeric key codes and whether release is delivered.
-- If it launches Facebook or another system screen, note whether a long press behaves differently.
+The Nokia handset tested so far did not deliver Facebook or camera shortcut key events to the foreground MIDlet. Treat them as firmware-reserved until a supported shortcut reconfiguration option is found.
 
 ## 3. Microphone and playback
 
-1. Select **Audio capabilities** and note the MMAPI version, capture support flag and capture MIME types. Use the up/down navigation keys to scroll through long output.
+1. Select **Audio capabilities** and note the MMAPI version, capture support flag and capture MIME types. Use the up/down navigation keys or Menu → Scroll log up/down for long output.
 2. Select **Start recording**.
 3. Speak for 3–5 seconds, then select **Stop recording**. Recording automatically stops after 10 seconds.
-4. Note the byte count and **Recorded MIME** shown after stopping. This is read from the RecordControl, not the capture Player.
+4. Note the byte count and **Recorded MIME** shown after stopping.
 5. Select **Play recording**.
-6. If it fails, note the complete **Playback failed at ...** message, MIME type, byte count and exception. Use up/down to scroll.
+6. If it fails, note the complete **Playback failed at ...** message, MIME type, byte count and exception.
 
 Pass requires non-empty bytes and audible playback. An API listing alone is not a pass.
-
-If the app reports that the audio API is unavailable, the handset firmware may not expose JSR-135 to Java applications. Continue with the key and network tests.
 
 ## 4. Network / Wi-Fi
 
 1. Connect the phone to a Wi-Fi network that permits internet access.
 2. Run **HTTP test** and record the status or full exception.
-3. Run **HTTPS test** and record the status or full exception. Scroll to read all lines.
+3. Run **HTTPS test** and record the status or full exception. Use the scroll controls to read all lines.
 
 Interpretation:
 - HTTP succeeds but HTTPS fails: the network works, so investigate TLS version, certificate trust, hostname verification or the phone's HTTPS implementation.
@@ -57,11 +53,11 @@ Send the project maintainer:
 - exact phone model (single SIM / dual SIM if known);
 - software/firmware version shown in phone information;
 - whether install and launch succeeded;
-- Facebook key behavior in foreground and from home screen;
+- Facebook and camera shortcut behavior in foreground and from home screen;
 - capture support flag and capture MIME types;
 - recording byte count and **Recorded MIME**;
-- complete playback error (if any);
+- whether playback was audible;
 - HTTP result;
-- HTTPS result.
+- complete HTTPS result.
 
 Do not send recordings, Wi-Fi passwords, SIM details, IMEI, serial number, or account credentials.
