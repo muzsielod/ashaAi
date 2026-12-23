@@ -19,8 +19,8 @@ Open the repository's **Actions** tab, choose **Build AshaAI Hardware Test**, op
 - **Start recording / Stop recording:** requests `capture://audio` through JSR-135 and records to memory. Recording automatically stops after 10 seconds as a safety limit; for the test, speak for 3–5 seconds and stop it manually.
 - **Play recording:** attempts playback using the recorded MIME type reported by `RecordControl.getContentType()`, and displays the failing stage, MIME type and byte count when playback fails.
 - **HTTP test:** makes a read-only GET to `http://example.com/` to test basic network connectivity without sending user data.
-- **HTTPS test:** makes a read-only GET to `https://example.com/` to test TLS and secure HTTP. A successful response proves this host works; it does not prove that our eventual API host will work.
-- **Wrapped diagnostics:** long status and exception messages wrap onto multiple lines. Use the phone's up/down navigation keys to scroll through the visible result.
+- **HTTPS test:** makes a read-only GET to `https://example.com/` to test TLS and secure HTTP.
+- **Readable diagnostics:** wraps text to the actual font pixel width, including long exception names without spaces. Use the up/down navigation keys, or the **Scroll log up/down** menu commands, to read the entire output.
 - **No audio upload:** recordings remain in memory. Nothing is sent to any server.
 
 The diagnostic screen intentionally displays technical text. This is not the final product UI.
@@ -37,9 +37,13 @@ The script downloads pinned compiler, CLDC/MIDP API stubs and ProGuard; compiles
 
 Output is written to `test-app/dist/`.
 
+## Version history
+
+- **0.1.3:** pixel-accurate wrapping, long-word splitting and explicit scroll commands; improved D-pad game-action handling.
+- **0.1.2:** recording MIME type fix; separate HTTP and HTTPS probes; initial multi-line status display.
+
 ## Compatibility and limitations
 
-- Version: 0.1.2.
 - The application targets CLDC 1.1 and MIDP 2.0 for compatibility with MIDP 2.1 handsets.
 - JSR-135 is optional. Its test code is isolated so the keyboard and network tests can still run on firmware without Mobile Media API support.
 - The HTTP/HTTPS tests use a public read-only endpoint only.
