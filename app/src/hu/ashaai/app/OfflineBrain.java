@@ -39,36 +39,31 @@ public final class OfflineBrain {
         String text = normalize(question);
         if (text.length() == 0) return "fallback";
 
-        if (has(text, "szia") || has(text, "hello") ||
-                has(text, "ki vagy") || has(text, "mi vagy")) {
+        if (contains(text, "szia") || contains(text, "hello") ||
+                contains(text, "ki vagy") || contains(text, "mi vagy")) {
             return "greeting";
         }
-        if (has(text, "nap") || has(text, "csillag")) return "sun";
-        if (has(text, "hold")) return "moon";
-        if (has(text, "pok")) return "spider";
-        if (has(text, "kutya")) return "dog";
-        if (has(text, "delfin")) return "dolphin";
-        if (has(text, "kek") || has(text, "egbolt") ||
-                has(text, "eg szine")) return "sky";
-        if (has(text, "fold") || has(text, "bolygo")) return "earth";
-        if (has(text, "vicc") || has(text, "nevet")) return "joke";
-        if (has(text, "talalos") || has(text, "rejtv")) return "riddle";
-        if (has(text, "mennyi") || has(text, "szamolj") ||
-                has(text, "3+2") || has(text, "harom meg ketto")) {
+        if (contains(text, "nap") || contains(text, "csillag")) return "sun";
+        if (contains(text, "hold")) return "moon";
+        if (contains(text, "pok")) return "spider";
+        if (contains(text, "kutya")) return "dog";
+        if (contains(text, "delfin")) return "dolphin";
+        if (contains(text, "kek") || contains(text, "egbolt") ||
+                contains(text, "eg szine")) return "sky";
+        if (contains(text, "fold") || contains(text, "bolygo")) return "earth";
+        if (contains(text, "vicc") || contains(text, "nevet")) return "joke";
+        if (contains(text, "talalos") || contains(text, "rejtv")) return "riddle";
+        if (contains(text, "mennyi") || contains(text, "szamolj") ||
+                contains(text, "3+2") || contains(text, "harom meg ketto")) {
             return "math";
         }
-        if (has(text, "koszon") || has(text, "koszi")) return "thanks";
-        if (has(text, "viszlat") || has(text, "vege")) return "goodbye";
+        if (contains(text, "koszon") || contains(text, "koszi")) return "thanks";
+        if (contains(text, "viszlat") || contains(text, "vege")) return "goodbye";
         return "fallback";
     }
 
-    private boolean has(String text, String word) {
-        if (text.equals(word)) return true;
-        if (text.startsWith(word + " ")) return true;
-        if (text.endsWith(" " + word)) return true;
-        return text.indexOf(" " + word + " ") >= 0 ||
-            text.indexOf(word + "?") >= 0 ||
-            text.indexOf(word + "!") >= 0;
+    private boolean contains(String text, String stem) {
+        return text.indexOf(stem) >= 0;
     }
 
     private String normalize(String value) {
