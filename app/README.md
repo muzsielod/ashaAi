@@ -5,11 +5,10 @@ This is a personal real-device test build for the Nokia Asha 210. It calls Gemin
 ## Main screen and controls
 
 - The main screen has a large central ASK button.
-- **Left softkey (Options):** opens the Options menu.
-- **Center/select key:** hold to record a question; release to send it to Gemini.
-- **Right softkey (Exit):** closes AshaAI.
-- The Canvas has no MIDP Commands installed. This is deliberate: on Series 40, a Canvas without Commands can receive the left/right softkey key events instead of having the framework map softkeys to application Commands.
-- The softkey events are handled using Series 40 key codes -6 (left) and -7 (right). The center key is handled using the MIDP FIRE game action, with numeric 5 as a fallback.
+- The **left softkey** is the native MIDP **Options** command. Pressing it opens the AshaAI Options list.
+- The **center/select key** is the separate MIDP Canvas FIRE game action: hold to record a question; release to send it to Gemini.
+- The **right softkey** is the native MIDP **Exit** command.
+- The left/right softkeys are assigned through standard `Displayable.addCommand()` and `CommandListener` handling. No raw softkey key codes are used. This preserves the handset's original native softkey behavior.
 - Recording automatically stops after five seconds, even if the center key remains held.
 - The Options menu contains Set Gemini API key, Test Gemini, and Say hello.
 - Errors open a persistent alert. HTTP failures include Google's JSON error message when the handset's Java ME HTTP implementation makes the response body available.
@@ -29,7 +28,7 @@ For non-200 Gemini responses, the app displays the HTTP status and reason. It al
 
 ## Clipboard limitation
 
-MIDP itself has no standard clipboard-read method. The Nokia UI clipboard extension exposes copying text to the system clipboard but does not expose a Java method for reading clipboard contents. Therefore Paste key enables normal text-edit mode and relies on the phone's own editor to perform the paste. It does not read the clipboard directly.
+MIDP itself has no standard clipboard-read API. The Nokia UI clipboard extension exposes copying text to the system clipboard but does not expose a Java method for reading clipboard contents. Therefore Paste key enables normal text-edit mode and relies on the phone's own editor to perform the paste. It does not read the clipboard directly.
 
 ## Security limitation
 
@@ -54,4 +53,4 @@ Do not paste the key into chat, GitHub source, or any public issue.
 
 ## Build
 
-Run bash ./app/build.sh with JDK 17, curl and unzip. Output is written to app/dist/.
+Run `bash ./app/build.sh` with JDK 17, curl and unzip. Output is written to `app/dist/`.

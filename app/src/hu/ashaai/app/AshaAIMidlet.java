@@ -27,6 +27,11 @@ public final class AshaAIMidlet extends MIDlet
     private List optionsList;
     private Alert errorAlert;
 
+    // Use native MIDP softkey placement: SCREEN on the left, EXIT on the right.
+    private final Command optionsCommand =
+        new Command("Options", Command.SCREEN, 1);
+    private final Command exitCommand =
+        new Command("Exit", Command.EXIT, 9);
     private final Command backCommand =
         new Command("Back", Command.BACK, 2);
     private final Command saveKeyCommand =
@@ -43,9 +48,12 @@ public final class AshaAIMidlet extends MIDlet
     protected void startApp() {
         if (canvas == null) {
             canvas = new AppCanvas();
-            // No Canvas Commands: on Series 40, softkeys are then delivered
-            // as key events (-6 left, -7 right) instead of taking focus.
-            canvas.setFullScreenMode(false);
+            // Let the phone's MIDP runtime own softkey placement.
+            // Options remains on the left; Exit remains on the right.
+            // The center FIRE/select key is handled by AppCanvas key events.
+            canvas.addCommand(optionsCommand);
+            canvas.addCommand(exitCommand);
+            canvas.setCommandListener(this);
             engine = new VoiceEngine(this);
         }
         Display.getDisplay(this).setCurrent(canvas);
@@ -110,6 +118,13 @@ public final class AshaAIMidlet extends MIDlet
             return;
         }
 
+        if (displayable == canvas) {
+            if (command == optionsCommand) {
+                openOptions();
+            } else if (command == exitCommand) {
+                exitApp();
+            }
+        }
     }
 
     private void exitApp() {
@@ -206,20 +221,7 @@ public final class AshaAIMidlet extends MIDlet
             repaint();
         }
 
-        // Nokia Series 40 softkeys are exposed to a Canvas without Commands
-        // as -6 (left) and -7 (right). Keep them separate from the center key.
-        private static final int KEY_SOFTKEY1 = -6;
-        private static final int KEY_SOFTKEY2 = -7;
-
         protected void keyPressed(int keyCode) {
-            if (keyCode == KEY_SOFTKEY1) {
-                openOptions();
-                return;
-            }
-            if (keyCode == KEY_SOFTKEY2) {
-                exitApp();
-                return;
-            }
             if (isAskKey(keyCode) && !askKeyDown) {
                 askKeyDown = true;
                 if (engine != null) engine.startRecording();
@@ -298,7 +300,7 @@ public final class AshaAIMidlet extends MIDlet
 
             String diagnostic = fitText(detail, width - 12);
             if (diagnostic.length() > 0) {
-                int detailY = height - font.getHeight() * 3 - 7;
+                int detailY = height - font.getHeight() * 2 - 7;
                 g.drawString(diagnostic,
                     cx - font.stringWidth(diagnostic) / 2,
                     detailY, Graphics.TOP | Graphics.LEFT);
@@ -306,18 +308,10 @@ public final class AshaAIMidlet extends MIDlet
 
             g.setFont(font);
             String stateLabel = state;
-            int footerY = height - font.getHeight() - 3;
             g.drawString(stateLabel,
                 cx - font.stringWidth(stateLabel) / 2,
-                height - font.getHeight() * 2 - 5,
+                height - font.getHeight() - 4,
                 Graphics.TOP | Graphics.LEFT);
-
-            // These labels match the physical Series 40 softkey positions.
-            g.drawString("Options", 3, footerY,
-                Graphics.TOP | Graphics.LEFT);
-            String exitLabel = "Exit";
-            g.drawString(exitLabel, width - font.stringWidth(exitLabel) - 3,
-                footerY, Graphics.TOP | Graphics.LEFT);
         }
 
         private String fitText(String value, int maxWidth) {
