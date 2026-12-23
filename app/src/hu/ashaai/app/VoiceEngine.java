@@ -26,6 +26,9 @@ public final class VoiceEngine {
     private static final int MAX_RECORDING_MS = 5000;
     private static final int MAX_SPEECH_AUDIO_BYTES = 96 * 1024;
     private static final int MAX_SPEECH_CHUNK_CHARS = 85;
+    private static final int MAX_CONVERSATION_TURNS = 4;
+    private static final int MAX_HISTORY_QUESTION_CHARS = 180;
+    private static final int MAX_HISTORY_ANSWER_CHARS = 260;
 
     private final AppStatusListener listener;
     private volatile String apiKey;
@@ -35,6 +38,18 @@ public final class VoiceEngine {
     private RecordControl recordControl;
     private ByteArrayOutputStream recording;
     private int recordingSession;
+    private final String[] conversationQuestions = new String[MAX_CONVERSATION_TURNS];
+    private final String[] conversationAnswers = new String[MAX_CONVERSATION_TURNS];
+    private int conversationCount;
+
+    private static final class GeminiAnswer {
+        final String question;
+        final String answer;
+        GeminiAnswer(String heardQuestion, String spokenAnswer) {
+            question = heardQuestion;
+            answer = spokenAnswer;
+        }
+    }
 
     public VoiceEngine(AppStatusListener statusListener) {
         listener = statusListener;
@@ -162,6 +177,7 @@ public final class VoiceEngine {
                                 shorten(fallbackError.getMessage(), 150));
                         }
                     }
+                    addConversationTurn(promptQuestion, answer);
                     deliverAnswer(answer);
                 } catch (Throwable t) {
                     status("ERROR", errorName(t));
@@ -250,16 +266,16 @@ public final class VoiceEngine {
 
                     status("THINKING", "Sending " + mime + " audio (" +
                         audio.length + " bytes) to Gemini");
-                    String answer;
+                    GeminiAnswer reply;
                     try {
-                        answer = requestAnswer(key, audio, mime, TEXT_MODEL);
+                        reply = requestAnswer(key, audio, mime, TEXT_MODEL);
                     } catch (Exception primaryError) {
                         if (!isRetryableGeminiError(primaryError)) throw primaryError;
 
                         status("THINKING",
                             "Gemini 3.1 unavailable; trying alternate Flash-Lite");
                         try {
-                            answer = requestAnswer(
+                            reply = requestAnswer(
                                 key, audio, mime, FALLBACK_TEXT_MODEL);
                         } catch (Exception fallbackError) {
                             throw new Exception(
@@ -269,7 +285,8 @@ public final class VoiceEngine {
                                 shorten(fallbackError.getMessage(), 180));
                         }
                     }
-                    deliverAnswer(answer);
+                    addConversationTurn(reply.question, reply.answer);
+                    deliverAnswer(reply.answer);
                 } catch (Throwable t) {
                     status("ERROR", errorName(t));
                 } finally {
@@ -417,52 +434,124 @@ public final class VoiceEngine {
     private String requestTextAnswer(String key, String question, String model)
             throws Exception {
         String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child. " +
-            "Answer the child's question in Hungarian using simple words and at most " +
-            "two short sentences. Be warm, accurate and age-appropriate. Do not give " +
-            "dangerous instructions; for risky situations tell the child to ask a " +
-            "trusted adult. If you do not know, say so honestly.\n\nQuestion: " +
-            question;
+            "This is an ongoing conversation. Use the earlier user and assistant turns " +
+            "included in this request. Understand short follow-ups such as 'tell me more', " +
+            "'why?', 'what about it?' and 'and then?' using the previous context. Do not " +
+            "ask what the child means when the context makes it clear. Answer in Hungarian " +
+            "using simple words and at most two short sentences. Be warm, accurate and " +
+            "age-appropriate. Do not give dangerous instructions; for risky situations " +
+            "tell the child to ask a trusted adult. If you do not know, say so honestly. " +
+            "\\n\\nCurrent question: " + question;
         StringBuffer body = new StringBuffer();
-        body.append("{\"contents\":[{\"role\":\"user\",\"parts\":[");
-        body.append("{\"text\":\"").append(jsonEscape(prompt)).append("\"}");
-        body.append("]}],\"generationConfig\":{\"maxOutputTokens\":120,");
-        body.append("\"temperature\":0.4}}");
+        body.append("{\\"contents\\":[");
+        boolean hasHistory = appendConversationHistory(body);
+        if (hasHistory) body.append(",");
+        body.append("{\\"role\\":\\"user\\",\\"parts\\":[");
+        body.append("{\\"text\\":\\"").append(jsonEscape(prompt)).append("\\"}");
+        body.append("]}],\\"generationConfig\\":{\\"maxOutputTokens\\":120,");
+        body.append("\\"temperature\\":0.4}}");
         String response = postGemini(key, model, body.toString());
-        int content = response.indexOf("\"content\"");
-        int parts = content < 0 ? 0 : response.indexOf("\"parts\"", content);
+        int content = response.indexOf("\\"content\\"");
+        int parts = content < 0 ? 0 : response.indexOf("\\"parts\\"", content);
         String answer = jsonStringValue(response, "text", parts < 0 ? 0 : parts);
         if (answer == null || answer.length() == 0) {
             throw new Exception("Gemini returned no answer text");
         }
-        return answer;
+        return answer.trim();
     }
 
-    private String requestAnswer(String key, byte[] audio, String mime,
+    private GeminiAnswer requestAnswer(String key, byte[] audio, String mime,
             String model) throws Exception {
         String prompt = "You are AshaAI, a friendly Hungarian voice assistant for a child. " +
-            "Listen to the attached Hungarian audio question. Answer in Hungarian, " +
-            "using simple words and at most two short sentences. Be warm, accurate " +
-            "and age-appropriate. Do not give dangerous instructions; for risky " +
-            "situations tell the child to ask a trusted adult. If unclear, ask them " +
-            "to repeat the question.";
+            "This is an ongoing conversation. Use the earlier user and assistant turns " +
+            "included in this request. Understand short follow-ups using that context. " +
+            "Listen to the attached Hungarian audio question. First identify what the " +
+            "child said, then answer in Hungarian with simple words and at most two " +
+            "short sentences. Be warm, accurate and age-appropriate. Do not give " +
+            "dangerous instructions; for risky situations tell the child to ask a " +
+            "trusted adult. If you do not know, say so honestly. Return exactly two " +
+            "lines and nothing else: QUESTION: [a short accurate transcription of the " +
+            "child's question in Hungarian] and ANSWER: [your Hungarian answer]. " +
+            "Do not include the labels in the spoken answer.";
 
         StringBuffer body = new StringBuffer();
-        body.append("{\"contents\":[{\"role\":\"user\",\"parts\":[");
-        body.append("{\"text\":\"").append(jsonEscape(prompt)).append("\"},");
-        body.append("{\"inlineData\":{\"mimeType\":\"");
-        body.append(jsonEscape(mime)).append("\",\"data\":\"");
-        body.append(encodeBase64(audio)).append("\"}}]}],");
-        body.append("\"generationConfig\":{\"maxOutputTokens\":100,");
-        body.append("\"temperature\":0.4}}");
+        body.append("{\\"contents\\":[");
+        boolean hasHistory = appendConversationHistory(body);
+        if (hasHistory) body.append(",");
+        body.append("{\\"role\\":\\"user\\",\\"parts\\":[");
+        body.append("{\\"text\\":\\"").append(jsonEscape(prompt)).append("\\"},");
+        body.append("{\\"inlineData\\":{\\"mimeType\\":\\"");
+        body.append(jsonEscape(mime)).append("\\",\\"data\\":\\"");
+        body.append(encodeBase64(audio)).append("\\"}}]}],");
+        body.append("\\"generationConfig\\":{\\"maxOutputTokens\\":160,");
+        body.append("\\"temperature\\":0.4}}");
 
         String response = postGemini(key, model, body.toString());
-        int content = response.indexOf("\"content\"");
-        int parts = content < 0 ? 0 : response.indexOf("\"parts\"", content);
-        String answer = jsonStringValue(response, "text", parts < 0 ? 0 : parts);
-        if (answer == null || answer.trim().length() == 0) {
+        int content = response.indexOf("\\"content\\"");
+        int parts = content < 0 ? 0 : response.indexOf("\\"parts\\"", content);
+        String modelText = jsonStringValue(response, "text", parts < 0 ? 0 : parts);
+        if (modelText == null || modelText.trim().length() == 0) {
             throw new Exception("Gemini returned no answer text");
         }
-        return answer.trim();
+
+        String heardQuestion = null;
+        String spokenAnswer = modelText.trim();
+        int questionMarker = spokenAnswer.indexOf("QUESTION:");
+        int answerMarker = spokenAnswer.indexOf("ANSWER:");
+        if (answerMarker >= 0) {
+            if (questionMarker >= 0 && questionMarker < answerMarker) {
+                heardQuestion = spokenAnswer.substring(questionMarker + 9, answerMarker).trim();
+            }
+            spokenAnswer = spokenAnswer.substring(answerMarker + 7).trim();
+        }
+        if (heardQuestion == null || heardQuestion.length() == 0) {
+            heardQuestion = "A previous spoken question (exact transcription unavailable)";
+        }
+        if (spokenAnswer.length() == 0) {
+            throw new Exception("Gemini returned an empty spoken answer");
+        }
+        return new GeminiAnswer(heardQuestion, spokenAnswer);
+    }
+
+    private synchronized boolean appendConversationHistory(StringBuffer body) {
+        for (int i = 0; i < conversationCount; i++) {
+            if (i > 0) body.append(",");
+            body.append("{\\"role\\":\\"user\\",\\"parts\\":[{\\"text\\":\\"");
+            body.append(jsonEscape(conversationQuestions[i])).append("\\"}]}");
+            body.append(",{\\"role\\":\\"model\\",\\"parts\\":[{\\"text\\":\\"");
+            body.append(jsonEscape(conversationAnswers[i])).append("\\"}]}");
+        }
+        return conversationCount > 0;
+    }
+
+    private synchronized void addConversationTurn(String question, String answer) {
+        if (question == null || question.trim().length() == 0) {
+            question = "A spoken Hungarian question (transcription unavailable)";
+        }
+        if (answer == null || answer.trim().length() == 0) return;
+        question = shorten(question.trim(), MAX_HISTORY_QUESTION_CHARS);
+        answer = shorten(answer.trim(), MAX_HISTORY_ANSWER_CHARS);
+        if (conversationCount < MAX_CONVERSATION_TURNS) {
+            conversationQuestions[conversationCount] = question;
+            conversationAnswers[conversationCount] = answer;
+            conversationCount++;
+        } else {
+            for (int i = 1; i < MAX_CONVERSATION_TURNS; i++) {
+                conversationQuestions[i - 1] = conversationQuestions[i];
+                conversationAnswers[i - 1] = conversationAnswers[i];
+            }
+            conversationQuestions[MAX_CONVERSATION_TURNS - 1] = question;
+            conversationAnswers[MAX_CONVERSATION_TURNS - 1] = answer;
+        }
+    }
+
+    public synchronized void clearConversation() {
+        for (int i = 0; i < MAX_CONVERSATION_TURNS; i++) {
+            conversationQuestions[i] = null;
+            conversationAnswers[i] = null;
+        }
+        conversationCount = 0;
+        status("READY", "Conversation context cleared");
     }
 
     private String postGemini(String key, String model, String json)
@@ -518,7 +607,7 @@ public final class VoiceEngine {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent",
-                "AshaAI-JavaME/0.6.1 Nokia-Asha-210");
+                "AshaAI-JavaME/0.6.2 Nokia-Asha-210");
 
             byte[] request = json.getBytes("UTF-8");
             output = connection.openOutputStream();
