@@ -40,3 +40,26 @@ Never record Wi-Fi passwords, tokens, audio contents, or other secrets in logs. 
 ## Go/no-go criteria
 
 Proceed to the complete app only after microphone capture is confirmed, a recording is playable, Wi-Fi HTTPS works (or a secure alternative is proven), and a compatible audio response format can be played. If any test fails, revise the architecture first.
+
+
+## First physical handset results (2026-12-23)
+
+The user tested the diagnostic MIDlet on the actual Nokia Asha 210 and reported:
+
+| Test | Result | Interpretation |
+|---|---|---|
+| Microphone capture | Passed | Java ME capture works on this handset. |
+| Local playback | Passed on the retest | The captured recording can be played through the phone. |
+| HTTP GET | Passed, HTTP 200 | Wi-Fi, DNS, basic Java ME HTTP connectivity and the test endpoint work. |
+| HTTPS GET | Failed | Needs a separate TLS/certificate/HTTPS-stack diagnosis; do not infer the specific cause from the result alone. |
+| Facebook shortcut key in foreground | No key event | Not exposed as an ordinary MIDlet key event in this test. |
+| Camera shortcut key in foreground | No key event | Not exposed as an ordinary MIDlet key event in this test. |
+
+The initial playback failure was resolved on the subsequent test, but the exact change/result should not be attributed to a particular codec without recording MIME details. Exact phone firmware version, model variant, recorded MIME type and full HTTPS exception remain to be collected.
+
+### Current implementation priorities
+
+1. Preserve the working capture and playback path; collect exact recorded MIME and byte count in the next diagnostic result.
+2. Diagnose HTTPS without downgrading audio requests to plaintext HTTP on public networks. Test an additional TLS endpoint and capture the complete exception/stage.
+3. Treat Facebook and camera shortcut keys as firmware-reserved for now. Investigate supported system shortcut settings instead of attempting global interception from a MIDlet.
+4. Keep the diagnostics readable on the Asha's small screen using measured text wrapping and scroll controls.
