@@ -1,11 +1,19 @@
-# AshaAI 0.6.1 — voice-only answers and remembered microphone consent
+# AshaAI 0.6.2 — conversational context
+
+## Conversation continuity
+
+AshaAI includes the last four question-and-answer exchanges in each new Gemini request. Short follow-ups such as "tell me more", "why?" or "what about that?" can refer to the current topic instead of being treated as unrelated questions.
+
+For spoken turns, Gemini is asked to return a short Hungarian transcription of the question along with its answer. The transcription is used internally as conversation context; it is not shown to the child. The app speaks only the answer.
+
+Conversation history is kept in RAM only. It is not written to RecordStore, files, or logs. It is cleared when AshaAI exits. Choose Options → Start new conversation to clear it manually. Only the most recent four exchanges are retained to keep memory and request size small.
 
 ## Online questions
 
 - Hold SPACE while speaking Hungarian, then release to send the recording to Gemini.
 - Or choose Options → Online: ask by text for an open-ended typed question.
 - Gemini generates the answer; it is not selected from the offline FAQ.
-- The response is spoken aloud. The generated answer text is not opened or displayed after playback.
+- The response is spoken aloud. The generated answer text and voice transcription are not shown.
 
 ## Speech output
 
@@ -13,17 +21,9 @@ Hungarian MP3 speech is requested from Google's unofficial Translate text-to-spe
 
 AshaAI does not enable Google's official billable Gemini TTS or Cloud TTS.
 
-## Remember the microphone permission
+## Microphone permission
 
-The MIDlet cannot change or bypass the phone's security decision. To stop the phone asking on every recording, change the app's own permission setting:
-
-1. Open the phone's Java app list and highlight **AshaAI**.
-2. Choose **Options → App. access → Data access → Multimedia rec.**
-3. Select **Ask first time only** (or the equivalent wording on the installed firmware), then save.
-
-The phone's permission policy determines which modes are available. MIDP distinguishes a blanket permission, which remains valid until the app is uninstalled or the permission is changed, from a one-shot permission that prompts on every protected call. If the phone does not offer "Ask first time only", the app cannot force it; the current firmware/security domain may only allow repeated prompts. See the [MIDP permission model](https://docs.oracle.com/javame/config/cldc/ref-impl/midp2.0/jsr118/javax/microedition/midlet/doc-files/Authorization.html) and the [Nokia Series 40 app-access guidance](https://estatico.euskaltel.com/2017-10/35189701_cast_0.pdf).
-
-AshaAI includes Options → Microphone permission help with these steps.
+The MIDlet cannot change or bypass the phone's security decision. To stop the phone asking on every recording, open the Java app list, highlight AshaAI, and choose Options → App. access → Data access → Multimedia rec. Select "Ask first time only" if the firmware offers it. AshaAI includes Options → Microphone permission help.
 
 ## API key
 
@@ -33,7 +33,7 @@ The Gemini API key is saved in the MIDP RecordStore on this phone and restored a
 
 - Hold SPACE to record; release to send.
 - Recording is limited to 5 seconds and 180 KiB.
-- Audio is kept in memory and is not written as a local file.
+- Audio is held in memory and is not written as a local file.
 - The center Select key is not intercepted. Native left Options and right Exit softkeys are preserved.
 
 ## Offline mode
@@ -42,4 +42,4 @@ Options → Offline: ask by text, greeting, joke, and riddle continue to use bun
 
 ## Physical handset validation
 
-CI verifies source compilation, CLDC class version, JAR structure, and bundled assets. Actual Nokia testing is still required for microphone permission behavior, HTTPS connectivity, and MP3 playback.
+CI verifies source compilation, CLDC class version, JAR structure, and bundled assets. Actual Nokia testing is still required for conversation continuity, microphone permission behavior, HTTPS connectivity, and MP3 playback.
