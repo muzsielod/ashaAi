@@ -82,9 +82,11 @@ A historical report documents the same `java.io.IOException: 60 - Error in HTTP 
 
 The MIDP `HttpsConnection` specification explains that secure-link establishment and certificate-related failures can be raised while moving the connection into the connected state, including calls that trigger response processing. Consequently, an exception at `getResponseCode()` can occur before any HTTP response headers or status code arrive.
 
-### Next diagnostic step
+### Follow-up: Opera Mini and direct Java ME HTTPS
 
-Open the exact URL `https://example.com/` in the phone's built-in browser while connected to the same Wi-Fi network. If the browser also fails, inspect handset date/time, trust store, firmware HTTPS support and Wi-Fi/network path. If the browser succeeds while the MIDlet fails, focus on the Java ME networking access point and the MIDlet HTTPS/TLS implementation. Do not send microphone audio over plain HTTP as a workaround.
+The user confirmed that the phone opens `https://example.com/` in Opera Mini and displays the reserved documentation/example page. This establishes that Opera Mini can display the page, but it does not establish that a MIDlet can negotiate HTTPS directly: Opera Mini can route page retrieval and processing through Opera proxy infrastructure. The browser result therefore does not overturn the Java ME `IOException: 60` result.
+
+The 0.1.4 diagnostic now probes `example.com`, `www.google.com` and `www.cloudflare.com` independently, logs the handset clock and Java ME platform properties, and reports the HTTP response code plus negotiated TLS protocol/cipher when the handset exposes them. It sends no recording or other user data. Do not send microphone audio over plain HTTP as a workaround.
 
 ### Current implementation priorities
 

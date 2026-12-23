@@ -38,14 +38,15 @@ Pass requires non-empty bytes and audible playback. An API listing alone is not 
 
 1. Connect the phone to a Wi-Fi network that permits internet access.
 2. Run **HTTP test** and record the status or full exception.
-3. Run **HTTPS test** and record the status or full exception. Use the scroll controls to read all lines.
+3. Run **HTTPS test (3 hosts)** and let all three probes finish. Use the scroll controls to read the full output. Record the phone clock, platform/configuration/profile lines, each host result, HTTP status, TLS protocol/cipher if available, and the exact failure stage/exception.
 
 Interpretation:
-- HTTP succeeds but HTTPS fails: the network works, so investigate TLS version, certificate trust, hostname verification or the phone's HTTPS implementation.
+- HTTP succeeds but all three HTTPS hosts fail: check the phone clock first, then investigate the Java ME access point, certificate trust store, TLS version/cipher compatibility and port-443 routing. The MIDlet error text may remain generic.
 - Both fail: investigate Wi-Fi routing, DNS, Java ME networking permissions and the handset's HTTP stack before concluding TLS is the problem.
-- HTTPS succeeds: the handset can establish HTTPS to this test host, but the eventual service host still needs a separate compatibility test.
+- Some HTTPS hosts succeed and others fail: Java ME HTTPS works at least for the successful hosts; investigate host-specific certificate chains, TLS configuration, SNI or network filtering. The eventual service host still needs its own test.
+- All three HTTPS hosts succeed: the handset can establish HTTPS to these hosts, but the eventual service host still needs a separate compatibility test.
 
-The test sends no personal data and has no request body. It only requests a public page.
+The tests send no personal data and have no request body. They only request public pages. Opera Mini opening a page is not a direct Java ME HTTPS test because Opera Mini can fetch/process pages through its own proxy infrastructure.
 
 ## 5. Report results
 

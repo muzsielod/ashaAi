@@ -2,8 +2,11 @@ package hu.ashaai.test;
 
 import java.io.InputStream;
 import java.util.Vector;
+import java.util.Calendar;
 import javax.microedition.io.Connector;
 import javax.microedition.io.HttpConnection;
+import javax.microedition.io.HttpsConnection;
+import javax.microedition.io.SecurityInfo;
 import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Command;
 import javax.microedition.lcdui.CommandListener;
@@ -31,7 +34,7 @@ public final class HardwareTestMidlet extends MIDlet
     private final Command playCommand = new Command("Play recording", Command.SCREEN, 2);
     private final Command audioInfoCommand = new Command("Audio capabilities", Command.SCREEN, 3);
     private final Command httpCommand = new Command("HTTP test", Command.SCREEN, 4);
-    private final Command httpsCommand = new Command("HTTPS test", Command.SCREEN, 5);
+    private final Command httpsCommand = new Command("HTTPS test (3 hosts)", Command.SCREEN, 5);
     private final Command scrollUpCommand = new Command("Scroll log up", Command.SCREEN, 6);
     private final Command scrollDownCommand = new Command("Scroll log down", Command.SCREEN, 7);
     private final Command clearCommand = new Command("Clear key display", Command.SCREEN, 8);
@@ -116,10 +119,14 @@ public final class HardwareTestMidlet extends MIDlet
     }
 
     private void runHttpTest(final boolean secure) {
+        if (secure) {
+            runHttpsDiagnostic();
+            return;
+        }
         if (busy) return;
         busy = true;
-        final String scheme = secure ? "HTTPS" : "HTTP";
-        final String url = (secure ? "https" : "http") + "://example.com/";
+        final String scheme = "HTTP";
+        final String url = "http://example.com/";
         setStatus(scheme + " test", "Opening " + url);
         new Thread(new Runnable() {
             public void run() {
@@ -155,6 +162,121 @@ public final class HardwareTestMidlet extends MIDlet
                 }
             }
         }).start();
+    }
+
+    /**
+     * Probes independent HTTPS hosts. A response code proves that the
+     * handset completed TLS and received an HTTP response from that host.
+     * SecurityInfo is collected separately so its failure does not turn a
+     * successful HTTPS request into a false negative.
+     */
+    private void runHttpsDiagnostic() {
+        if (busy) return;
+        busy = true;
+        final String[] urls = new String[] {
+            "https://example.com/",
+            "https://www.google.com/",
+            "https://www.cloudflare.com/"
+        };
+        setStatus("HTTPS diagnostic", "Phone clock: " + deviceClock() +
+            "\nPlatform: " + systemProperty("microedition.platform") +
+            "\nTesting three independent HTTPS hosts. No user data is sent.");
+        new Thread(new Runnable() {
+            public void run() {
+                StringBuffer report = new StringBuffer();
+                int successes = 0;
+                try {
+                    report.append("Phone clock: ").append(deviceClock()).append('\n');
+                    report.append("Platform: ").append(systemProperty("microedition.platform")).append('\n');
+                    report.append("Configuration: ").append(systemProperty("microedition.configuration")).append('\n');
+                    report.append("Profile: ").append(systemProperty("microedition.profiles")).append("\n\n");
+                    for (int i = 0; i < urls.length; i++) {
+                        setStatus("HTTPS diagnostic " + (i + 1) + "/" + urls.length,
+                            report.toString() + "Testing: " + urls[i]);
+                        String outcome = probeHttps(urls[i]);
+                        report.append(outcome).append("\n\n");
+                        if (outcome.indexOf("TLS/HTTP OK") >= 0) successes++;
+                        setStatus("HTTPS diagnostic " + (i + 1) + "/" + urls.length,
+                            report.toString());
+                    }
+                    report.append("TLS/HTTP successes: ").append(successes)
+                        .append("/").append(urls.length);
+                    setStatus("HTTPS diagnostic complete", report.toString());
+                } catch (Throwable t) {
+                    report.append("\nDiagnostic error: ").append(errorName(t));
+                    setStatus("HTTPS diagnostic interrupted", report.toString());
+                } finally {
+                    busy = false;
+                }
+            }
+        }).start();
+    }
+
+    private String probeHttps(String url) {
+        HttpConnection connection = null;
+        String stage = "Connector.open";
+        StringBuffer result = new StringBuffer();
+        result.append(url);
+        try {
+            connection = (HttpConnection) Connector.open(url, Connector.READ, true);
+            stage = "setRequestMethod";
+            connection.setRequestMethod(HttpConnection.GET);
+            stage = "getResponseCode (TLS/HTTP handshake)";
+            int code = connection.getResponseCode();
+            result.append("\n  TLS/HTTP OK | HTTP status: ").append(code);
+
+            stage = "getSecurityInfo";
+            try {
+                SecurityInfo info = ((HttpsConnection) connection).getSecurityInfo();
+                if (info != null) {
+                    result.append(" | Protocol: ").append(info.getProtocolName());
+                    result.append(" | Cipher: ").append(info.getCipherSuite());
+                } else {
+                    result.append(" | TLS details: unavailable");
+                }
+            } catch (Throwable infoError) {
+                result.append(" | TLS details unavailable: ").append(errorName(infoError));
+            }
+        } catch (Throwable t) {
+            result.append("\n  FAILED at ").append(stage).append(" | ").append(errorName(t));
+        } finally {
+            if (connection != null) {
+                try { connection.close(); } catch (Exception ignored) { }
+            }
+        }
+        return result.toString();
+    }
+
+    private String deviceClock() {
+        try {
+            Calendar c = Calendar.getInstance();
+            StringBuffer b = new StringBuffer();
+            b.append(c.get(Calendar.YEAR)).append('-');
+            appendTwoDigits(b, c.get(Calendar.MONTH) + 1);
+            b.append('-');
+            appendTwoDigits(b, c.get(Calendar.DAY_OF_MONTH));
+            b.append(' ');
+            appendTwoDigits(b, c.get(Calendar.HOUR_OF_DAY));
+            b.append(':');
+            appendTwoDigits(b, c.get(Calendar.MINUTE));
+            return b.toString();
+        } catch (Throwable t) {
+            return "unavailable (" + errorName(t) + ")";
+        }
+    }
+
+    private void appendTwoDigits(StringBuffer b, int value) {
+        if (value < 10) b.append('0');
+        b.append(value);
+    }
+
+    private String systemProperty(String name) {
+        try {
+            String value = System.getProperty(name);
+            return value == null ? "not reported" : value;
+        } catch (Throwable t) {
+            return "unavailable";
+        }
     }
 
     private String errorName(Throwable t) {
