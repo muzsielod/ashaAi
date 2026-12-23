@@ -16,7 +16,7 @@ import javax.microedition.midlet.MIDlet;
 
 /**
  * Hybrid AshaAI for Nokia Asha 210.
- * Hold SPACE to record a Hungarian question; release to send it to Gemini.
+ * Press the centre navigation key to start recording; press it again to send.
  * The Gemini API key is saved in the MIDlet's local RecordStore on this phone.
  * Offline prepared answers remain available.
  */
@@ -34,7 +34,7 @@ public final class AshaAIMidlet extends MIDlet
     private Alert infoAlert;
 
     // Preserve native Series 40 softkey placement.
-    private final Command optionsCommand = new Command("Options", Command.SCREEN, 1);
+    private final Command settingsCommand = new Command("Settings", Command.SCREEN, 1);
     private final Command exitCommand = new Command("Exit", Command.EXIT, 9);
     private final Command backCommand = new Command("Back", Command.BACK, 2);
     private final Command saveKeyCommand = new Command("Use key", Command.OK, 1);
@@ -47,7 +47,7 @@ public final class AshaAIMidlet extends MIDlet
     protected void startApp() {
         if (canvas == null) {
             canvas = new AppCanvas();
-            canvas.addCommand(optionsCommand);
+            canvas.addCommand(settingsCommand);
             canvas.addCommand(exitCommand);
             canvas.setCommandListener(this);
             engine = new VoiceEngine(this);
@@ -162,7 +162,7 @@ public final class AshaAIMidlet extends MIDlet
 
         if (displayable == canvas) {
             if (command == optionsCommand) {
-                openOptions();
+                openSettings();
             } else if (command == exitCommand) {
                 exitApp();
             }
@@ -175,8 +175,8 @@ public final class AshaAIMidlet extends MIDlet
         notifyDestroyed();
     }
 
-    private void openOptions() {
-        optionsList = new List("AshaAI", List.IMPLICIT);
+    private void openSettings() {
+        optionsList = new List("Settings", List.IMPLICIT);
         optionsList.append("Set Gemini API key", null);
         optionsList.append("Test Gemini connection", null);
         optionsList.append("Online: ask by text", null);
@@ -290,11 +290,10 @@ public final class AshaAIMidlet extends MIDlet
 
     private void showInfoAlert() {
         infoAlert = new Alert("AshaAI Mini 0.6.2",
-            "Hold SPACE while speaking Hungarian, then release to send audio " +
-            "to Gemini. Answers are spoken aloud; text is not shown. AshaAI " +
-            "remembers the last four question-and-answer turns while open, " +
-            "including spoken question transcriptions. This context stays in " +
-            "memory and is cleared when the app exits. Choose Start new " +
+            "Press the centre navigation key once to start speaking; press " +
+            "it again to send your question. Gemini answers are spoken aloud; " +
+            "text is not shown. AshaAI remembers the last four exchanges while " +
+            "open. The context is cleared when the app exits. Choose Start new " +
             "conversation to clear it sooner. The Gemini key is saved locally " +
             "but is not encrypted. Offline prepared answers remain available.",
             null, AlertType.INFO);
@@ -310,7 +309,7 @@ public final class AshaAIMidlet extends MIDlet
             public void run() {
                 if (canvas != null) {
                     if ("ANSWER".equals(state)) {
-                        canvas.setState("READY", "Answer spoken. Hold SPACE to ask again.");
+                        canvas.setState("READY", "Answer spoken. Press centre key to ask again.");
                     } else if ("INFO".equals(state)) {
                         canvas.setState("READY", "Diagnostic information");
                         showAnswerBox(detail);
@@ -325,13 +324,13 @@ public final class AshaAIMidlet extends MIDlet
 
     private final class AppCanvas extends Canvas {
         private String state = "READY";
-        private String detail = "Set key in Options; hold SPACE to talk";
+        private String detail = "Set key in Settings; press centre key to speak";
         private final Font font = Font.getDefaultFont();
         private final Font titleFont =
             Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE);
         private final Font buttonFont =
             Font.getFont(Font.FACE_SYSTEM, Font.STYLE_BOLD, Font.SIZE_LARGE);
-        private boolean askKeyDown;
+        private boolean conversationKeyActive;
 
         void setState(String nextState, String nextDetail) {
             state = nextState == null ? "READY" : nextState;
@@ -340,17 +339,28 @@ public final class AshaAIMidlet extends MIDlet
         }
 
         protected void keyPressed(int keyCode) {
-            if (keyCode == ' ' && !askKeyDown) {
-                askKeyDown = true;
+            if (getGameAction(keyCode) != FIRE) return;
+
+            if (!conversationKeyActive) {
+                conversationKeyActive = true;
                 if (engine != null) engine.startRecording();
+            } else {
+                conversationKeyActive = false;
+                if (engine != null) engine.stopAndAsk();
             }
         }
 
+        protected void keyRepeated(int keyCode) {
+            // Ignore key-repeat events: one press starts recording, the next
+            // distinct press stops recording and submits the question.
+        }
+
         protected void keyReleased(int keyCode) {
-            if (keyCode == ' ' && askKeyDown) {
-                askKeyDown = false;
-                if (engine != null) engine.stopAndAsk();
-            }
+            // Recording is toggled by successive FIRE presses, not key hold time.
+        }
+
+        void resetConversationKeyState() {
+            conversationKeyActive = false;
         }
 
         protected void paint(Graphics g) {
@@ -395,7 +405,7 @@ public final class AshaAIMidlet extends MIDlet
 
             g.setColor(35, 48, 62);
             g.setFont(font);
-            String hint = "Hold SPACE to talk";
+            String hint = "Centre key: start / send";
             hint = fitText(hint, width - 12);
             g.drawString(hint, cx - font.stringWidth(hint) / 2,
                 cy + diameter / 2 + 9, Graphics.TOP | Graphics.LEFT);
