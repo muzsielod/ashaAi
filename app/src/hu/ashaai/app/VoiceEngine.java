@@ -11,8 +11,7 @@ import javax.microedition.media.Player;
 import javax.microedition.media.control.RecordControl;
 
 /**
- * Direct-to-Gemini proof-of-life path.
- * The API key is supplied at runtime and kept in memory only.
+ * Direct Gemini Q&A with on-device key persistence and online speech playback.
  * No Gemini key is embedded in the MIDlet or repository.
  */
 public final class VoiceEngine {
@@ -25,6 +24,8 @@ public final class VoiceEngine {
     private static final int MAX_GEMINI_ATTEMPTS = 1;
     private static final int MAX_RECORDING_BYTES = 180 * 1024;
     private static final int MAX_RECORDING_MS = 5000;
+    private static final int MAX_SPEECH_AUDIO_BYTES = 96 * 1024;
+    private static final int MAX_SPEECH_CHUNK_CHARS = 85;
 
     private final AppStatusListener listener;
     private volatile String apiKey;
@@ -37,14 +38,40 @@ public final class VoiceEngine {
 
     public VoiceEngine(AppStatusListener statusListener) {
         listener = statusListener;
-        status("READY", "Set your key in Options");
+        String saved = ApiKeyStore.load();
+        if (saved != null && saved.trim().length() > 0) {
+            apiKey = saved.trim();
+            status("READY", "Saved Gemini key restored from this phone");
+        } else {
+            status("READY", "Set your key in Options");
+        }
+    }
+
+    public boolean hasApiKey() {
+        return apiKey != null && apiKey.length() > 0;
     }
 
     public void setApiKey(String value) {
         if (value == null) value = "";
         apiKey = value.trim();
-        status(apiKey.length() > 0 ? "READY" : "ERROR",
-            apiKey.length() > 0 ? "Key held in memory only" : "API key is empty");
+        if (apiKey.length() == 0) {
+            ApiKeyStore.clear();
+            status("READY", "Saved Gemini API key removed");
+            return;
+        }
+        try {
+            ApiKeyStore.save(apiKey);
+            status("READY", "Gemini API key saved on this phone");
+        } catch (Throwable t) {
+            status("ERROR", "Key works for this session but could not be saved: " +
+                errorName(t));
+        }
+    }
+
+    public void forgetApiKey() {
+        apiKey = null;
+        ApiKeyStore.clear();
+        status("READY", "Saved Gemini API key forgotten");
     }
 
     public void testGeminiConnection() {
@@ -66,7 +93,7 @@ public final class VoiceEngine {
                     connection.setRequestMethod(HttpConnection.GET);
                     connection.setRequestProperty("x-goog-api-key", key);
                     connection.setRequestProperty("User-Agent",
-                        "AshaAI-JavaME/0.5.1 Nokia-Asha-210");
+                        "AshaAI-JavaME/0.6.0 Nokia-Asha-210");
                     int code = connection.getResponseCode();
                     if (code == HttpConnection.HTTP_OK) {
                         status("READY", "Gemini HTTPS and API key OK");
@@ -135,7 +162,7 @@ public final class VoiceEngine {
                                 shorten(fallbackError.getMessage(), 150));
                         }
                     }
-                    status("ANSWER", answer);
+                    deliverAnswer(answer);
                 } catch (Throwable t) {
                     status("ERROR", errorName(t));
                 } finally {
@@ -242,7 +269,7 @@ public final class VoiceEngine {
                                 shorten(fallbackError.getMessage(), 180));
                         }
                     }
-                    status("ANSWER", answer);
+                    deliverAnswer(answer);
                 } catch (Throwable t) {
                     status("ERROR", errorName(t));
                 } finally {
@@ -252,6 +279,140 @@ public final class VoiceEngine {
                 }
             }
         }).start();
+    }
+
+    private void deliverAnswer(String answer) {
+        String result = answer;
+        try {
+            speakAnswer(answer);
+        } catch (Throwable speechError) {
+            result = answer + "\n\nSpeech unavailable: " +
+                shorten(errorName(speechError), 180);
+        }
+        status("ANSWER", result);
+    }
+
+    /**
+     * Uses the unofficial Google Translate speech endpoint as a no-key,
+     * no-billing experimental fallback. The response is MP3 and is played
+     * directly from memory; no speech files are written to the phone.
+     */
+    private void speakAnswer(String text) throws Exception {
+        String remaining = text == null ? "" : text.trim();
+        if (remaining.length() == 0) return;
+
+        while (remaining.length() > 0) {
+            int take = remaining.length();
+            if (take > MAX_SPEECH_CHUNK_CHARS) {
+                take = remaining.lastIndexOf(' ', MAX_SPEECH_CHUNK_CHARS);
+                if (take < 35) take = MAX_SPEECH_CHUNK_CHARS;
+                int sentenceEnd = -1;
+                for (int i = 0; i < take; i++) {
+                    char ch = remaining.charAt(i);
+                    if (ch == '.' || ch == '!' || ch == '?') sentenceEnd = i + 1;
+                }
+                if (sentenceEnd > 35) take = sentenceEnd;
+            }
+
+            String part = remaining.substring(0, take).trim();
+            remaining = remaining.substring(take).trim();
+            if (part.length() == 0) continue;
+
+            status("SPEAKING", "Preparing Hungarian speech");
+            byte[] audio = downloadSpeech(part);
+            playSpeech(audio);
+        }
+    }
+
+    private byte[] downloadSpeech(String text) throws Exception {
+        HttpConnection connection = null;
+        InputStream input = null;
+        try {
+            String url = "https://translate.google.com/translate_tts" +
+                "?ie=UTF-8&client=tw-ob&tl=hu&q=" + urlEncode(text);
+            connection = (HttpConnection) Connector.open(url, Connector.READ, true);
+            connection.setRequestMethod(HttpConnection.GET);
+            connection.setRequestProperty("User-Agent",
+                "Mozilla/5.0 (Series40; AshaAI/0.6.0)");
+            connection.setRequestProperty("Accept", "audio/mpeg, audio/*, */*");
+            int code = connection.getResponseCode();
+            if (code != HttpConnection.HTTP_OK) {
+                throw new Exception("Speech service HTTP " + code);
+            }
+            input = connection.openInputStream();
+            byte[] audio = readLimited(input, MAX_SPEECH_AUDIO_BYTES);
+            if (!isMp3(audio)) {
+                throw new Exception("Speech service did not return valid MP3 audio");
+            }
+            return audio;
+        } finally {
+            if (input != null) {
+                try { input.close(); } catch (Throwable ignored) { }
+            }
+            if (connection != null) {
+                try { connection.close(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    private void playSpeech(byte[] audio) throws Exception {
+        ByteArrayInputStream stream = null;
+        Player player = null;
+        try {
+            stream = new ByteArrayInputStream(audio);
+            player = Manager.createPlayer(stream, "audio/mpeg");
+            if (player == null) throw new Exception("This phone cannot play MP3 speech");
+            player.realize();
+            status("SPEAKING", "AshaAI is speaking");
+            player.start();
+            int waited = 0;
+            while (player.getState() == Player.STARTED && waited < 30000) {
+                Thread.sleep(150);
+                waited += 150;
+            }
+            if (player.getState() == Player.STARTED) {
+                throw new Exception("Speech playback timed out");
+            }
+        } finally {
+            if (player != null) {
+                try {
+                    if (player.getState() == Player.STARTED) player.stop();
+                } catch (Throwable ignored) { }
+                try { player.close(); } catch (Throwable ignored) { }
+            }
+            if (stream != null) {
+                try { stream.close(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    private boolean isMp3(byte[] data) {
+        if (data == null || data.length < 4) return false;
+        if (data[0] == 'I' && data[1] == 'D' && data[2] == '3') return true;
+        int limit = Math.min(data.length - 1, 16);
+        for (int i = 0; i < limit; i++) {
+            if ((data[i] & 255) == 255 && ((data[i + 1] & 224) == 224)) return true;
+        }
+        return false;
+    }
+
+    private String urlEncode(String value) throws Exception {
+        byte[] bytes = value.getBytes("UTF-8");
+        final char[] hex = "0123456789ABCDEF".toCharArray();
+        StringBuffer encoded = new StringBuffer(bytes.length * 3);
+        for (int i = 0; i < bytes.length; i++) {
+            int ch = bytes[i] & 255;
+            if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                    (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' ||
+                    ch == '.' || ch == '~') {
+                encoded.append((char) ch);
+            } else if (ch == ' ') {
+                encoded.append('+');
+            } else {
+                encoded.append('%').append(hex[(ch >> 4) & 15]).append(hex[ch & 15]);
+            }
+        }
+        return encoded.toString();
     }
 
     private String requestTextAnswer(String key, String question, String model)
@@ -482,7 +643,7 @@ public final class VoiceEngine {
         while ((count = input.read(buffer)) != -1) {
             total += count;
             if (total > limit) {
-                throw new Exception("Gemini response exceeded size limit");
+                throw new Exception("Response exceeded size limit");
             }
             result.write(buffer, 0, count);
         }
