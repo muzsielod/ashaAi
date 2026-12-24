@@ -47,3 +47,11 @@ See:
 - Keep answers short, simple, Hungarian, and age-appropriate.
 - Do not claim that the service is suitable for unsupervised use by young children.
 - Use HTTPS and a per-device revocable token.
+
+## License
+
+GPL-2.0-or-later. See [LICENSE](LICENSE) for the full text.
+
+## Disclaimer
+
+See [DISCLAIMER.md](DISCLAIMER.md) for important information about AI-generated answers, child supervision, and third-party services.
